@@ -1,0 +1,2183 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>인천 스키·스노보드 대회 통합 운영 시스템 (테스트 프로토타입)</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans KR -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans KR"', 'Inter', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Noto Sans KR', 'Inter', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .zoom-transition {
+      transition: transform 0.2s ease-out;
+    }
+    /* 인쇄(@media print) 전용 레이아웃 */
+    @media print {
+      body {
+        background-color: #ffffff !important;
+        color: #000000 !important;
+      }
+      .no-print,
+      header,
+      footer,
+      #toast-container,
+      #image-modal,
+      #view-actions {
+        display: none !important;
+      }
+      main {
+        max-width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      .print-only-header {
+        display: block !important;
+      }
+      table {
+        width: 100% !important;
+        border-collapse: collapse !important;
+        font-size: 11px !important;
+      }
+      th, td {
+        border: 1px solid #cbd5e1 !important;
+        padding: 6px 8px !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+
+  <!-- ===================================================================== -->
+  <!-- 1. 최상단 테스트용 권한 전환 바 (Role Switcher)                        -->
+  <!-- ===================================================================== -->
+  <div class="no-print bg-slate-950 text-white border-b border-slate-800 sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-4 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+      <div class="flex items-center gap-2 text-xs sm:text-sm">
+        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/30">
+          TEST MODE
+        </span>
+        <span class="text-slate-300 font-medium">권한 전환(RBAC):</span>
+        <span id="current-role-badge" class="font-bold text-white">전체공개 (비회원)</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5" id="role-switcher-buttons"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 2. 글로벌 네비게이션 헤더                                              -->
+  <!-- ===================================================================== -->
+  <header class="bg-white border-b border-slate-200 sticky top-[84px] sm:top-[45px] z-40 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4">
+      <div class="flex items-center justify-between h-14">
+        <div class="flex items-center gap-2.5 cursor-pointer" onclick="navigateTo('PUB-01')">
+          <div class="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-sm">
+            <svg class="w-5 h-5 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 17l6-6 4 4 8-8M14 7h7v7" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-sm sm:text-base font-bold text-slate-900 leading-tight">인천 스키·스노보드 대회</h1>
+            <p class="text-[11px] text-slate-500 leading-tight">통합 운영 웹 시스템 (PUB-01~07 / ADM-01~08)</p>
+          </div>
+        </div>
+
+        <div class="hidden md:flex items-center gap-3 text-xs text-slate-600">
+          <div class="flex items-center gap-1.5 bg-slate-100 px-3 py-1.5 rounded-lg">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span>실시간 데이터 연동 중</span>
+          </div>
+          <div id="header-stats-summary" class="font-medium text-slate-700"></div>
+        </div>
+      </div>
+
+      <!-- 가로 스크롤 네비게이션 -->
+      <nav class="flex items-center gap-1 overflow-x-auto no-scrollbar pb-2 pt-1" id="main-nav"></nav>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- 3. 메인 콘텐츠 영역                                                    -->
+  <!-- ===================================================================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6">
+    <div id="view-header" class="mb-6 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2 mb-1">
+          <span id="view-code-badge" class="px-2 py-0.5 text-xs font-bold rounded-md bg-slate-200 text-slate-700">PUB-01</span>
+          <span id="view-access-badge" class="px-2 py-0.5 text-xs font-medium rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">전체공개</span>
+        </div>
+        <h2 id="view-title" class="text-2xl font-bold text-slate-900">대회요강</h2>
+        <p id="view-subtitle" class="text-sm text-slate-500 mt-0.5">인천광역시 스키·스노보드 4개 통합 대회 안내</p>
+      </div>
+      <div id="view-actions" class="flex flex-wrap items-center gap-2"></div>
+    </div>
+
+    <div id="app-content"></div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- 4. 푸터                                                               -->
+  <!-- ===================================================================== -->
+  <footer class="bg-white border-t border-slate-200 mt-12">
+    <div class="max-w-7xl mx-auto px-4 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+      <div>
+        <p class="font-semibold text-slate-700">인천광역시 스키·스노보드 협회 대회운영위원회</p>
+        <p class="mt-0.5">본 페이지는 아키텍처 및 와이어프레임 검토용 인터랙티브 프로토타입입니다. (비회원 우선 오픈 / 추후 회원제 확장)</p>
+      </div>
+      <div class="text-right">
+        <p>개인정보 보호법 준수: 주민번호 AES-256 암호화 및 대회 종료 후 일괄 파기 정책 적용</p>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- 5. 안전배치도 확대/축소 모달 뷰어 (PUB-06)                            -->
+  <!-- ===================================================================== -->
+  <div id="image-modal" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <h3 id="modal-map-title" class="font-bold text-slate-900 text-base">배치도 확대 보기</h3>
+          <p class="text-xs text-slate-500">우측 버튼으로 확대/축소하여 세부 위치를 확인할 수 있습니다.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="zoomMap(-0.25)" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-sm font-bold text-slate-700" title="축소">－</button>
+          <span id="zoom-level-text" class="text-xs font-semibold text-slate-600 w-12 text-center">100%</span>
+          <button onclick="zoomMap(0.25)" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-sm font-bold text-slate-700" title="확대">＋</button>
+          <button onclick="resetZoom()" class="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-xs font-semibold text-slate-700">초기화</button>
+          <button onclick="closeMapModal()" class="ml-2 p-1.5 rounded-lg hover:bg-slate-200 text-slate-500" title="닫기">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="flex-1 overflow-auto bg-slate-100 p-6 flex items-center justify-center min-h-[400px]">
+        <div id="modal-map-container" class="zoom-transition origin-center w-full max-w-3xl bg-white rounded-xl shadow-md p-4 border border-slate-200"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 6. 토스트 알림 컨테이너 (alert 대체)                                  -->
+  <!-- ===================================================================== -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- ===================================================================== -->
+  <!-- 7. 애플리케이션 상태 및 전체 로직                                     -->
+  <!-- ===================================================================== -->
+  <script>
+    // =========================================================================
+    // [1] 역할(RBAC), 메뉴(IA) 및 초기 목업 데이터
+    // =========================================================================
+    const ROLES = {
+      PUBLIC: { id: 'PUBLIC', label: '전체공개(비회원)', short: '비회원', color: 'bg-slate-700' },
+      SUPER_ADMIN: { id: 'SUPER_ADMIN', label: '최상위 관리자(S)', short: '최상위 관리자', color: 'bg-rose-600' },
+      ADMIN: { id: 'ADMIN', label: '관리자(A)', short: '관리자', color: 'bg-sky-600' },
+      OPERATOR: { id: 'OPERATOR', label: '운영자(O)', short: '운영자', color: 'bg-emerald-600' },
+    };
+
+    const MENUS = [
+      // 전체공개 페이지 (PUB-01 ~ PUB-07)
+      { id: 'PUB-01', group: 'PUBLIC', title: '대회요강', subtitle: '4개 통합 스키·스노보드 대회 개요 및 규정 안내', roles: ['PUBLIC', 'SUPER_ADMIN', 'ADMIN', 'OPERATOR'] },
+      { id: 'PUB-02', group: 'PUBLIC', title: '대회일정', subtitle: '일자별·종목별(스키/스노보드) 경기 시간표', roles: ['PUBLIC', 'SUPER_ADMIN', 'ADMIN', 'OPERATOR'] },
+      { id: 'PUB-03', group: 'PUBLIC', title: '참가 신청', subtitle: '선수 / 비선수 온라인 참가 접수 (비회원 우선 적용)', roles: ['PUBLIC', 'SUPER_ADMIN', 'ADMIN', 'OPERATOR'] },
+      { id: 'PUB-04', group: 'PUBLIC', title: '출전선수/팀 정보', subtitle: '마감 후 확정된 출전 선수 목록 (개인정보 비식별 공개)', roles: ['PUBLIC', 'SUPER_ADMIN', 'ADMIN', 'OPERATOR'] },
+      { id: 'PUB-05', group: 'PUBLIC', title: '비상연락망', subtitle: '현장 긴급 상황 대응 및 운영본부 연락처', roles: ['PUBLIC', 'SUPER_ADMIN', 'ADMIN', 'OPERATOR'] },
+      { id: 'PUB-06', group: 'PUBLIC', title: '안전관리', subtitle: '안전인력 및 안전물자(구급차·소화기·AED) 배치도', roles: ['PUBLIC', 'SUPER_ADMIN', 'ADMIN', 'OPERATOR'] },
+      { id: 'PUB-07', group: 'PUBLIC', title: '대회결과', subtitle: '최종 집계 및 공개 승인된 대회별·학년별 공식 순위표', roles: ['PUBLIC', 'SUPER_ADMIN', 'ADMIN', 'OPERATOR'] },
+      // 관리자 및 운영자 페이지 (ADM-01 ~ ADM-08)
+      { id: 'ADM-01', group: 'ADMIN', title: '대회 운영/마감', subtitle: '4개 대회별 접수 마감일시 및 접수 상태 실시간 제어', roles: ['SUPER_ADMIN', 'ADMIN', 'OPERATOR'] },
+      { id: 'ADM-02', group: 'ADMIN', title: '신청자 목록', subtitle: '마감 후 체크리스트(확정) 관리, 엑셀(CSV) 다운로드 및 인쇄', roles: ['SUPER_ADMIN', 'ADMIN', 'OPERATOR'] },
+      { id: 'ADM-03', group: 'ADMIN', title: '신청자 검색', subtitle: '통합 키워드 검색 및 종목·지역·대회·빕 복합 필터링', roles: ['SUPER_ADMIN', 'ADMIN', 'OPERATOR'] },
+      { id: 'ADM-04', group: 'ADMIN', title: '현장 출전 확인', subtitle: '설상 현장 모바일 원터치 출전 확인 및 빕(Bib) 수령/반납 관리', roles: ['SUPER_ADMIN', 'ADMIN', 'OPERATOR'] },
+      { id: 'ADM-05', group: 'ADMIN', title: '안전점검표', subtitle: '슬로프·안전펜스·응급장비 현장 안전점검 기록', roles: ['SUPER_ADMIN', 'ADMIN', 'OPERATOR'] },
+      { id: 'ADM-06', group: 'ADMIN', title: '정책 동의 현황', subtitle: '협회 회원등록 및 운영정책 동의 여부(T/F) 확인', roles: ['SUPER_ADMIN', 'ADMIN', 'OPERATOR'] },
+      { id: 'ADM-07', group: 'ADMIN', title: '현장 기록 입력', subtitle: '모바일 현장 1차·2차 경기기록 직접 입력 및 자동 순위 집계', roles: ['SUPER_ADMIN', 'ADMIN', 'OPERATOR'] },
+      { id: 'ADM-08', group: 'ADMIN', title: '최종 기록 집계', subtitle: '자동 집계 결과 목록 조회 및 대회결과(PUB-07) 공개 선택', roles: ['SUPER_ADMIN', 'ADMIN', 'OPERATOR'] },
+    ];
+
+    const state = {
+      currentRole: 'PUBLIC',
+      currentView: 'PUB-01',
+      pub03Tab: 'ATHLETE',
+      adm02Tab: 'ATHLETE',
+      pub04Filter: { discipline: 'ALL', competition: 'ALL' },
+      pub07Filter: { competition: 'ALL', grade: 'ALL', discipline: 'ALL' },
+      adm03Filter: { keyword: '', type: 'ALL', discipline: 'ALL', region: 'ALL', competition: 'ALL', bib: 'ALL', confirmed: 'ALL' },
+      adm04Filter: { keyword: '', bibFilter: 'ALL' },
+      adm06Filter: 'ALL',
+      adm07Filter: { competition: '제15회 인천시장배', grade: 'ALL', keyword: '' },
+      adm08Filter: { competition: 'ALL', grade: 'ALL', discipline: 'ALL' },
+      zoomLevel: 1,
+
+      competitions: [
+        { id: 1, title: '제15회 인천시장배', deadline: '2026-12-31T18:00', status: 'OPEN' },
+        { id: 2, title: '제34회 인천협회장배', deadline: '2026-12-31T18:00', status: 'OPEN' },
+        { id: 3, title: '제7회 인천시 사랑배', deadline: '2026-12-31T18:00', status: 'OPEN' },
+        { id: 4, title: '제11회 인천시교육감배', deadline: '2026-12-31T18:00', status: 'OPEN' },
+      ],
+
+      registrations: [
+        {
+          id: 101, type: 'ATHLETE', name: '김민준', maskedName: '김*준',
+          rrn: 'AES-256 암호화 저장됨', gender: '남', phone: '010-2341-5678',
+          teamOrSchool: '인천송도초등학교', extraOrg: '인천스키클럽',
+          grade: 6, discipline: '스키', region: '인천',
+          competitions: ['제15회 인천시장배', '제11회 인천시교육감배'],
+          bibReceived: true, bibReturned: false, liftTicketQty: 1.5,
+          policyAgreed: true, policyAgreedAt: '2026-12-10 14:22',
+          guardianName: '김성호', guardianPhone: '010-2341-0001', parentConsent: true,
+          isConfirmed: true, isCheckedIn: true, createdAt: '2026-12-10 14:22'
+        },
+        {
+          id: 102, type: 'ATHLETE', name: '이서연', maskedName: '이*연',
+          rrn: 'AES-256 암호화 저장됨', gender: '여', phone: '010-3892-1120',
+          teamOrSchool: '인천청라중학교', extraOrg: '',
+          grade: 8, discipline: '스노보드', region: '인천',
+          competitions: ['제15회 인천시장배', '제34회 인천협회장배'],
+          bibReceived: true, bibReturned: true, liftTicketQty: 2.0,
+          policyAgreed: true, policyAgreedAt: '2026-12-11 09:15',
+          guardianName: '', guardianPhone: '', parentConsent: false,
+          isConfirmed: true, isCheckedIn: true, createdAt: '2026-12-11 09:15'
+        },
+        {
+          id: 103, type: 'ATHLETE', name: '박지훈', maskedName: '박*훈',
+          rrn: 'AES-256 암호화 저장됨', gender: '남', phone: '010-5510-8834',
+          teamOrSchool: '서울경기초등학교', extraOrg: '강남알파인팀',
+          grade: 6, discipline: '스키', region: '서울',
+          competitions: ['제15회 인천시장배', '제34회 인천협회장배'],
+          bibReceived: true, bibReturned: false, liftTicketQty: 1.0,
+          policyAgreed: true, policyAgreedAt: '2026-12-12 16:40',
+          guardianName: '박영수', guardianPhone: '010-5510-0001', parentConsent: true,
+          isConfirmed: true, isCheckedIn: true, createdAt: '2026-12-12 16:40'
+        },
+        {
+          id: 104, type: 'ATHLETE', name: '최유진', maskedName: '최*진',
+          rrn: 'AES-256 암호화 저장됨', gender: '여', phone: '010-7742-9012',
+          teamOrSchool: '시흥배곧초등학교', extraOrg: '시흥보드아카데미',
+          grade: 5, discipline: '스노보드', region: '시흥',
+          competitions: ['제7회 인천시 사랑배', '제15회 인천시장배'],
+          bibReceived: false, bibReturned: false, liftTicketQty: 0.5,
+          policyAgreed: true, policyAgreedAt: '2026-12-13 11:05',
+          guardianName: '최민수', guardianPhone: '010-7742-0002', parentConsent: true,
+          isConfirmed: true, isCheckedIn: false, createdAt: '2026-12-13 11:05'
+        },
+        {
+          id: 105, type: 'ATHLETE', name: '정현우', maskedName: '정*우',
+          rrn: 'AES-256 암호화 저장됨', gender: '남', phone: '010-6123-4490',
+          teamOrSchool: '강원평창중학교', extraOrg: '',
+          grade: 8, discipline: '스노보드', region: '강원',
+          competitions: ['제15회 인천시장배', '제34회 인천협회장배'],
+          bibReceived: true, bibReturned: false, liftTicketQty: 2.0,
+          policyAgreed: false, policyAgreedAt: '-',
+          guardianName: '', guardianPhone: '', parentConsent: false,
+          isConfirmed: true, isCheckedIn: true, createdAt: '2026-12-14 10:30'
+        },
+        {
+          id: 106, type: 'ATHLETE', name: '강소율', maskedName: '강*율',
+          rrn: 'AES-256 암호화 저장됨', gender: '여', phone: '010-9087-3321',
+          teamOrSchool: '인천연수초등학교', extraOrg: '연수주니어스키',
+          grade: 6, discipline: '스키', region: '인천',
+          competitions: ['제15회 인천시장배', '제11회 인천시교육감배'],
+          bibReceived: true, bibReturned: false, liftTicketQty: 1.0,
+          policyAgreed: true, policyAgreedAt: '2026-12-15 17:50',
+          guardianName: '강태준', guardianPhone: '010-9087-0003', parentConsent: true,
+          isConfirmed: true, isCheckedIn: true, createdAt: '2026-12-15 17:50'
+        },
+        {
+          id: 107, type: 'ATHLETE', name: '윤도현', maskedName: '윤*현',
+          rrn: 'AES-256 암호화 저장됨', gender: '남', phone: '010-3321-7845',
+          teamOrSchool: '인천부평초등학교', extraOrg: '부평스키단',
+          grade: 5, discipline: '스키', region: '인천',
+          competitions: ['제7회 인천시 사랑배', '제11회 인천시교육감배'],
+          bibReceived: false, bibReturned: false, liftTicketQty: 1.5,
+          policyAgreed: true, policyAgreedAt: '2026-12-15 18:10',
+          guardianName: '윤지영', guardianPhone: '010-3321-0004', parentConsent: true,
+          isConfirmed: true, isCheckedIn: false, createdAt: '2026-12-15 18:10'
+        },
+        {
+          id: 108, type: 'ATHLETE', name: '한지우', maskedName: '한*우',
+          rrn: 'AES-256 암호화 저장됨', gender: '여', phone: '010-8120-6651',
+          teamOrSchool: '부산해운대중학교', extraOrg: '부산보드팀',
+          grade: 8, discipline: '스노보드', region: '부산',
+          competitions: ['제15회 인천시장배', '제34회 인천협회장배'],
+          bibReceived: true, bibReturned: true, liftTicketQty: 2.0,
+          policyAgreed: true, policyAgreedAt: '2026-12-16 09:40',
+          guardianName: '', guardianPhone: '', parentConsent: false,
+          isConfirmed: false, isCheckedIn: true, createdAt: '2026-12-16 09:40'
+        },
+        {
+          id: 201, type: 'NON_ATHLETE', affiliationType: '부모',
+          name: '김성호', maskedName: '김*호', rrn: '생년월일 6자리 (암호화)', gender: '남', phone: '010-2341-0001',
+          isConfirmed: true, isCheckedIn: true, createdAt: '2026-12-10 14:25'
+        },
+        {
+          id: 202, type: 'NON_ATHLETE', affiliationType: '출전팀 관계자',
+          name: '윤태영', maskedName: '윤*영', rrn: '생년월일 6자리 (암호화)', gender: '남', phone: '010-4456-7789',
+          isConfirmed: true, isCheckedIn: false, createdAt: '2026-12-11 13:10'
+        },
+      ],
+
+      raceRecords: {
+        '101__제15회 인천시장배': { run1: 42.35, run2: 41.80, isPublished: true, selectedForPublish: true, updatedAt: '2026-12-17 10:15' },
+        '103__제15회 인천시장배': { run1: 41.90, run2: 41.25, isPublished: true, selectedForPublish: true, updatedAt: '2026-12-17 10:18' },
+        '106__제15회 인천시장배': { run1: 43.10, run2: 42.60, isPublished: true, selectedForPublish: true, updatedAt: '2026-12-17 10:20' },
+        '102__제15회 인천시장배': { run1: 45.20, run2: 44.50, isPublished: true, selectedForPublish: true, updatedAt: '2026-12-17 11:05' },
+        '105__제15회 인천시장배': { run1: 44.80, run2: 44.10, isPublished: false, selectedForPublish: false, updatedAt: '2026-12-17 11:10' },
+        '108__제15회 인천시장배': { run1: 46.15, run2: 45.90, isPublished: false, selectedForPublish: false, updatedAt: '2026-12-17 11:12' },
+        '101__제11회 인천시교육감배': { run1: 43.05, run2: 42.40, isPublished: true, selectedForPublish: true, updatedAt: '2026-12-17 13:10' },
+        '106__제11회 인천시교육감배': { run1: 42.75, run2: 42.10, isPublished: true, selectedForPublish: true, updatedAt: '2026-12-17 13:15' },
+      },
+
+      emergencyContacts: [
+        { id: 1, category: '총괄 본부', name: '오세훈', affiliationTitle: '인천스키협회 / 대회운영본부장', duty: '대회 전체 총괄 및 기상·일정 의사결정', phone: '010-1111-2222' },
+        { id: 2, category: '경기 위원회', name: '박철수', affiliationTitle: '대한스키협회 / 심판위원장', duty: '슬로프 코스 세팅, 기록 계측 및 판정', phone: '010-2222-3333' },
+        { id: 3, category: '안전·응급', name: '이영희', affiliationTitle: '스키장 패트롤 / 안전팀장', duty: '부상자 구조, 구급차 이송 및 AED 관리', phone: '010-3333-4444' },
+        { id: 4, category: '시설·장비', name: '최강민', affiliationTitle: '리조트 운영팀 / 슬로프 매니저', duty: '리프트 운영, 안전펜스 및 제설 점검', phone: '010-4444-5555' },
+        { id: 5, category: '참가자 지원', name: '정수진', affiliationTitle: '인천스키협회 / 사무국장', duty: '빕(Bib) 배부, 리프트권 발권 및 민원 대응', phone: '010-5555-6666' },
+      ],
+
+      safetyChecklist: [
+        { id: 1, category: '슬로프', item: '경기 코스 설질 상태 및 아이스반(결빙) 제거 여부 확인', checked: true, remarks: '오전 07:30 정설 완료', inspector: '관리자', updatedAt: '2026-12-17 07:40' },
+        { id: 2, category: '안전펜스', item: 'A-Net / B-Net 안전펜스 및 기문 보호 매트 설치 상태', checked: true, remarks: '급경사 구간 이중 보강 완료', inspector: '관리자', updatedAt: '2026-12-17 07:50' },
+        { id: 3, category: '응급차량', item: '피니시 구역 인근 구급차(119/민간) 상시 대기 및 진입로 확보', checked: true, remarks: '피니시 우측 30m 지점 대기 중', inspector: '운영자', updatedAt: '2026-12-17 08:05' },
+        { id: 4, category: '응급장비', item: '자동심장충격기(AED) 배터리 정상 여부 및 패드 유효기간 확인', checked: true, remarks: '본부 및 의무실 총 2대 정상', inspector: '운영자', updatedAt: '2026-12-17 08:10' },
+        { id: 5, category: '소방안전', item: '운영본부·계측실·대기텐트 소화기 비치 및 난방기구 안전 점검', checked: false, remarks: '대기텐트 2번 구역 소화기 추가 배치 필요', inspector: '-', updatedAt: '-' },
+        { id: 6, category: '통신장비', item: '스타트-피니시-패트롤 간 무전기 채널 통일 및 배터리 점검', checked: false, remarks: '채널 4번 테스트 예정', inspector: '-', updatedAt: '-' },
+      ],
+    };
+
+    // =========================================================================
+    // [2] 공통 유틸리티 함수
+    // =========================================================================
+    function maskName(name) {
+      const trimmed = (name || '').trim();
+      if (trimmed.length <= 1) return trimmed;
+      if (trimmed.length === 2) return trimmed[0] + '*';
+      return trimmed[0] + '*'.repeat(trimmed.length - 2) + trimmed[trimmed.length - 1];
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-slate-900 text-white border-emerald-500',
+        info: 'bg-slate-900 text-white border-sky-500',
+        warning: 'bg-amber-950 text-amber-50 border-amber-500',
+        error: 'bg-rose-950 text-rose-50 border-rose-500',
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border-l-4 text-sm font-medium flex items-center justify-between gap-3 transform transition-all duration-300 translate-y-2 opacity-0 ${colors[type] || colors.success}`;
+      toast.innerHTML = `<span>${message}</span>`;
+      container.appendChild(toast);
+      requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    function getCurrentTimestamp() {
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    }
+
+    function isCompetitionOpen(comp) {
+      if (comp.status !== 'OPEN') return false;
+      return new Date() <= new Date(comp.deadline);
+    }
+
+    function hasAnyOpenCompetition() {
+      return state.competitions.some(c => isCompetitionOpen(c));
+    }
+
+    function getComputedRaceRows() {
+      const athletes = state.registrations.filter(r => r.type === 'ATHLETE');
+      const rows = [];
+
+      athletes.forEach(a => {
+        (a.competitions || []).forEach(comp => {
+          const key = `${a.id}__${comp}`;
+          const rec = state.raceRecords[key] || { run1: null, run2: null, isPublished: false, selectedForPublish: false, updatedAt: '-' };
+          const hasRun1 = rec.run1 !== null && rec.run1 !== '' && !isNaN(Number(rec.run1));
+          const hasRun2 = rec.run2 !== null && rec.run2 !== '' && !isNaN(Number(rec.run2));
+          const total = (hasRun1 && hasRun2) ? Number((Number(rec.run1) + Number(rec.run2)).toFixed(2)) : null;
+
+          rows.push({
+            key,
+            registrationId: a.id,
+            competition: comp,
+            name: a.name,
+            maskedName: a.maskedName,
+            teamOrSchool: a.teamOrSchool,
+            gender: a.gender,
+            grade: a.grade,
+            discipline: a.discipline,
+            run1: hasRun1 ? Number(rec.run1) : null,
+            run2: hasRun2 ? Number(rec.run2) : null,
+            total,
+            rank: null,
+            isPublished: !!rec.isPublished,
+            selectedForPublish: rec.selectedForPublish !== undefined ? !!rec.selectedForPublish : !!rec.isPublished,
+            updatedAt: rec.updatedAt || '-',
+          });
+        });
+      });
+
+      const groups = {};
+      rows.forEach(row => {
+        if (row.total !== null) {
+          const gKey = `${row.competition}__${row.grade}`;
+          if (!groups[gKey]) groups[gKey] = [];
+          groups[gKey].push(row);
+        }
+      });
+
+      Object.values(groups).forEach(groupRows => {
+        groupRows.sort((a, b) => a.total - b.total);
+        groupRows.forEach((r, idx) => {
+          r.rank = (idx > 0 && r.total === groupRows[idx - 1].total) ? groupRows[idx - 1].rank : idx + 1;
+        });
+      });
+
+      return rows;
+    }
+
+    function renderRankBadge(rank) {
+      if (!rank) return `<span class="text-xs text-slate-400">-</span>`;
+      if (rank === 1) return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-800 border border-amber-300">🥇 1위</span>`;
+      if (rank === 2) return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold bg-slate-200 text-slate-700 border border-slate-300">🥈 2위</span>`;
+      if (rank === 3) return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold bg-orange-100 text-orange-800 border border-orange-300">🥉 3위</span>`;
+      return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700">${rank}위</span>`;
+    }
+
+    // =========================================================================
+    // [3] 역할 전환 및 네비게이션
+    // =========================================================================
+    function setRole(roleId) {
+      state.currentRole = roleId;
+      const currentMenu = MENUS.find(m => m.id === state.currentView);
+      if (currentMenu && !currentMenu.roles.includes(roleId)) {
+        state.currentView = 'PUB-01';
+        showToast('비회원 권한으로 전환되어 전체공개 페이지로 이동했습니다.', 'info');
+      } else {
+        showToast(`[${ROLES[roleId].label}] 권한으로 전환되었습니다.`, 'info');
+      }
+      renderAll();
+    }
+
+    function navigateTo(viewId) {
+      const target = MENUS.find(m => m.id === viewId);
+      if (!target) return;
+      if (!target.roles.includes(state.currentRole)) {
+        showToast('해당 메뉴는 관리자/운영자 권한이 필요합니다.', 'warning');
+        return;
+      }
+      state.currentView = viewId;
+      renderAll();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function renderRoleSwitcher() {
+      const container = document.getElementById('role-switcher-buttons');
+      document.getElementById('current-role-badge').textContent = ROLES[state.currentRole].label;
+      container.innerHTML = Object.values(ROLES).map(role => {
+        const active = state.currentRole === role.id;
+        return `
+          <button onclick="setRole('${role.id}')"
+            class="px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
+              active ? `${role.color} text-white ring-2 ring-white/40 shadow-sm` : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
+            }">
+            ${role.label}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderNav() {
+      const nav = document.getElementById('main-nav');
+      const publicMenus = MENUS.filter(m => m.group === 'PUBLIC');
+      const adminMenus = MENUS.filter(m => m.group === 'ADMIN' && m.roles.includes(state.currentRole));
+
+      let html = publicMenus.map(m => {
+        const active = state.currentView === m.id;
+        return `
+          <button onclick="navigateTo('${m.id}')"
+            class="shrink-0 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
+              active ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }">
+            ${m.title}
+          </button>
+        `;
+      }).join('');
+
+      if (adminMenus.length > 0) {
+        html += `<div class="h-5 w-px bg-slate-300 mx-1.5 shrink-0"></div>`;
+        html += adminMenus.map(m => {
+          const active = state.currentView === m.id;
+          return `
+            <button onclick="navigateTo('${m.id}')"
+              class="shrink-0 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors flex items-center gap-1.5 ${
+                active ? 'bg-sky-600 text-white shadow-sm' : 'text-sky-700 bg-sky-50/70 hover:bg-sky-100'
+              }">
+              <span class="w-1.5 h-1.5 rounded-full ${active ? 'bg-white' : 'bg-sky-500'}"></span>
+              ${m.title}
+            </button>
+          `;
+        }).join('');
+      }
+
+      nav.innerHTML = html;
+
+      const athletes = state.registrations.filter(r => r.type === 'ATHLETE');
+      const confirmed = athletes.filter(r => r.isConfirmed).length;
+      document.getElementById('header-stats-summary').textContent =
+        `접수 선수 ${athletes.length}명 (확정 ${confirmed}명) · 비선수 ${state.registrations.length - athletes.length}명`;
+    }
+
+    function renderViewHeader() {
+      const menu = MENUS.find(m => m.id === state.currentView);
+      document.getElementById('view-code-badge').textContent = menu.id;
+      document.getElementById('view-title').textContent = menu.title;
+      document.getElementById('view-subtitle').textContent = menu.subtitle;
+
+      const accessBadge = document.getElementById('view-access-badge');
+      if (menu.group === 'PUBLIC') {
+        accessBadge.className = 'px-2 py-0.5 text-xs font-medium rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200';
+        accessBadge.textContent = '전체공개';
+      } else {
+        accessBadge.className = 'px-2 py-0.5 text-xs font-medium rounded-md bg-sky-50 text-sky-700 border border-sky-200';
+        accessBadge.textContent = '관리자/운영자 전용';
+      }
+      document.getElementById('view-actions').innerHTML = '';
+    }
+
+    // =========================================================================
+    // [4] 전체공개 페이지 (PUB-01 ~ PUB-07)
+    // =========================================================================
+
+    // --- PUB-01: 대회요강 ---
+    function renderPUB01() {
+      document.getElementById('view-actions').innerHTML = `
+        <button onclick="showToast('2026 인천 스키·스노보드 통합 대회요강.pdf 다운로드를 시작합니다. (시뮬레이션)', 'info')"
+          class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold shadow-sm transition">
+          📄 대회요강 PDF 다운로드
+        </button>
+      `;
+
+      return `
+        <div class="space-y-6">
+          <div class="bg-gradient-to-br from-slate-900 via-slate-800 to-sky-900 rounded-2xl p-6 sm:p-8 text-white shadow-lg">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-sky-200 text-xs font-semibold mb-3">
+              2026-2027 동계 시즌 공식 대회
+            </div>
+            <h3 class="text-2xl sm:text-3xl font-bold tracking-tight">인천광역시 스키·스노보드 4개 통합 대회</h3>
+            <p class="text-slate-300 text-sm sm:text-base mt-2 max-w-2xl">
+              제15회 인천시장배, 제34회 인천협회장배, 제7회 인천시 사랑배, 제11회 인천시교육감배 대회가 통합 개최됩니다.
+              비회원 간편 접수로 신속하게 참가 신청을 진행할 수 있습니다.
+            </p>
+            <div class="mt-6 flex flex-wrap gap-3">
+              <button onclick="navigateTo('PUB-03')" class="px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-semibold text-sm shadow-sm transition">
+                지금 참가 신청하기 →
+              </button>
+              <button onclick="navigateTo('PUB-04')" class="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-sm transition">
+                출전선수 명단 확인
+              </button>
+              <button onclick="navigateTo('PUB-07')" class="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-sm transition">
+                공식 대회결과 보기
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            ${state.competitions.map(c => {
+              const open = isCompetitionOpen(c);
+              return `
+                <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between">
+                  <div>
+                    <div class="flex items-center justify-between mb-2">
+                      <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${open ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}">
+                        ${open ? '접수중' : '접수마감'}
+                      </span>
+                      <span class="text-xs text-slate-400">ID #${c.id}</span>
+                    </div>
+                    <h4 class="font-bold text-slate-900 text-base">${c.title}</h4>
+                  </div>
+                  <div class="mt-4 pt-3 border-t border-slate-100 text-xs text-slate-500">
+                    마감일시: <span class="font-semibold text-slate-700">${c.deadline.replace('T', ' ')}</span>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="lg:col-span-2 bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-5">
+              <h4 class="text-lg font-bold text-slate-900 border-b border-slate-100 pb-3">대회 개요 및 경기 규정</h4>
+              <dl class="grid grid-cols-1 sm:grid-cols-3 gap-y-4 gap-x-4 text-sm">
+                <dt class="font-semibold text-slate-500">대회 기간</dt>
+                <dd class="sm:col-span-2 text-slate-800 font-medium">2027년 1월 15일(금) ~ 1월 16일(토) [2일간]</dd>
+                <dt class="font-semibold text-slate-500">대회 장소</dt>
+                <dd class="sm:col-span-2 text-slate-800 font-medium">강원도 평창 용평리조트 레인보우 / 레드 슬로프</dd>
+                <dt class="font-semibold text-slate-500">참가 종목</dt>
+                <dd class="sm:col-span-2 text-slate-800">알파인 스키(대회전 GS), 스노보드(평행대회전 PGS)</dd>
+                <dt class="font-semibold text-slate-500">참가 자격</dt>
+                <dd class="sm:col-span-2 text-slate-800">초·중·고 학생 선수(1~12학년) 및 협회 등록 동호인·비선수 관계자</dd>
+                <dt class="font-semibold text-slate-500">장비 및 안전</dt>
+                <dd class="sm:col-span-2 text-slate-800">국제스키연맹(FIS) 규격 헬멧 착용 필수, 빕(Bib) 미반납 시 보증금 반환 불가</dd>
+              </dl>
+            </div>
+            <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+              <h4 class="text-lg font-bold text-slate-900 border-b border-slate-100 pb-3">유의사항 및 개인정보 안내</h4>
+              <ul class="space-y-2.5 text-sm text-slate-600 list-disc pl-4">
+                <li>복수 대회 중복 출전이 가능하며, 참가 신청 화면에서 해당 대회를 모두 선택해 주세요.</li>
+                <li>만 14세 미만(초등 1학년 ~ 중등 1학년) 선수는 법정대리인(부모) 동의가 필수입니다.</li>
+                <li>출전 명단 및 대회결과 공개 페이지에서는 성명의 가운데 글자가 별표(*) 처리됩니다.</li>
+                <li>수집된 주민등록번호는 상해보험 가입 용도로만 암호화 보관되며, 대회 종료 후 즉시 파기됩니다.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- PUB-02: 대회일정 ---
+    function renderPUB02() {
+      const schedules = [
+        { day: '1일차 · 2027.01.15 (금)', badge: '알파인 스키 (GS)', items: [
+          { time: '07:30 ~ 08:30', title: '현장 출전 확인 및 빕(Bib) 배부', place: '베이스 캠프 운영본부', note: '리프트권 동시 수령' },
+          { time: '08:40 ~ 09:20', title: '코스 인스펙션 (초등부 / 중·고등부)', place: '레드 슬로프 상단', note: '헬멧 미착용 시 입장 불가' },
+          { time: '09:30 ~ 12:00', title: '1차전 경기 (인천시장배 / 교육감배)', place: '레드 슬로프', note: '학년별 순차 출발' },
+          { time: '13:30 ~ 15:30', title: '2차전 경기 및 기록 집계', place: '레드 슬로프', note: '피니시 전광판 실시간 표출' },
+          { time: '16:00 ~ 17:00', title: '빕(Bib) 반납 및 시상식', place: '야외 특설무대', note: '미반납 선수 현장 확인' },
+        ]},
+        { day: '2일차 · 2027.01.16 (토)', badge: '스노보드 (PGS)', items: [
+          { time: '07:30 ~ 08:30', title: '현장 출전 확인 및 빕(Bib) 배부', place: '베이스 캠프 운영본부', note: '신분증 지참' },
+          { time: '08:45 ~ 09:25', title: '스노보드 코스 인스펙션', place: '레인보우 슬로프', note: '감독관 인솔 하 진행' },
+          { time: '09:40 ~ 12:30', title: '예선전 (인천협회장배 / 사랑배)', place: '레인보우 슬로프', note: '블루/레드 코스 각 1회' },
+          { time: '13:40 ~ 15:30', title: '결선 토너먼트', place: '레인보우 슬로프', note: '상위 16강 진출자' },
+          { time: '16:00 ~ 17:00', title: '빕 반납, 종합 시상식 및 폐회', place: '야외 특설무대', note: '안전 해산' },
+        ]}
+      ];
+
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          ${schedules.map(s => `
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+                <h3 class="font-bold text-base">${s.day}</h3>
+                <span class="px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 text-xs font-semibold border border-sky-400/30">${s.badge}</span>
+              </div>
+              <div class="divide-y divide-slate-100">
+                ${s.items.map(item => `
+                  <div class="p-4 sm:px-6 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 hover:bg-slate-50 transition">
+                    <div class="w-32 shrink-0 text-xs font-bold text-sky-700 bg-sky-50 px-2.5 py-1 rounded-md text-center">${item.time}</div>
+                    <div class="flex-1">
+                      <p class="font-semibold text-slate-900 text-sm">${item.title}</p>
+                      <p class="text-xs text-slate-500 mt-0.5">장소: ${item.place} · <span class="text-slate-600">${item.note}</span></p>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    // --- PUB-03: 참가 신청 ---
+    function renderPUB03() {
+      const anyOpen = hasAnyOpenCompetition();
+      const isAthlete = state.pub03Tab === 'ATHLETE';
+
+      return `
+        <div class="max-w-3xl mx-auto space-y-5">
+          ${!anyOpen ? `
+            <div class="bg-rose-50 border border-rose-200 rounded-2xl p-5 flex items-start gap-3">
+              <span class="text-xl">⛔</span>
+              <div>
+                <h4 class="font-bold text-rose-900 text-sm">현재 모든 대회의 참가 신청이 마감되었습니다.</h4>
+                <p class="text-xs text-rose-700 mt-1">관리자 페이지(ADM-01)에서 마감일시를 연장하거나 상태를 '접수중'으로 변경하면 다시 활성화됩니다.</p>
+              </div>
+            </div>
+          ` : ''}
+
+          <div class="bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm grid grid-cols-2 gap-1.5">
+            <button onclick="state.pub03Tab='ATHLETE'; renderContent();"
+              class="py-3 rounded-xl text-sm font-bold transition ${isAthlete ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}">
+              🎿 선수 참가 신청
+            </button>
+            <button onclick="state.pub03Tab='NON_ATHLETE'; renderContent();"
+              class="py-3 rounded-xl text-sm font-bold transition ${!isAthlete ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}">
+              👥 비선수 참가 신청 (관계자/부모/참관)
+            </button>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
+            ${isAthlete ? renderAthleteForm(anyOpen) : renderNonAthleteForm(anyOpen)}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAthleteForm(anyOpen) {
+      const regions = ['강원', '경기', '부산', '서울', '시흥', '인천'];
+      const disabledAttr = anyOpen ? '' : 'disabled';
+
+      return `
+        <form id="athlete-form" onsubmit="handleAthleteSubmit(event)" class="space-y-5">
+          <div class="border-b border-slate-100 pb-3">
+            <h3 class="text-lg font-bold text-slate-900">선수 참가 신청서</h3>
+            <p class="text-xs text-slate-500 mt-0.5">입력하신 성명은 공개 명단에서 가운데 글자가 자동 마스킹(예: 홍*동) 처리됩니다.</p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">소속팀 (또는 소속 학교) *</label>
+              <input type="text" name="teamOrSchool" required placeholder="예: 인천송도초등학교" ${disabledAttr}
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-sky-500 outline-none disabled:bg-slate-100" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">추가 소속단체 (선택)</label>
+              <input type="text" name="extraOrg" placeholder="학교 외 클럽/아카데미명" ${disabledAttr}
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-sky-500 outline-none disabled:bg-slate-100" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">성명 (확인용 전체 이름) *</label>
+              <input type="text" name="name" required placeholder="홍길동" ${disabledAttr}
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-sky-500 outline-none disabled:bg-slate-100" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">주민등록번호 (전체) *</label>
+              <input type="password" name="rrn" required placeholder="상해보험 가입용 (암호화)" ${disabledAttr}
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-sky-500 outline-none disabled:bg-slate-100" />
+              <p class="text-[11px] text-slate-400 mt-1">AES-256 암호화 저장 및 대회 후 파기</p>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">성별 *</label>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-slate-300 cursor-pointer hover:bg-slate-50 text-sm">
+                  <input type="radio" name="gender" value="남" checked ${disabledAttr} /> 남
+                </label>
+                <label class="flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-slate-300 cursor-pointer hover:bg-slate-50 text-sm">
+                  <input type="radio" name="gender" value="여" ${disabledAttr} /> 여
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">연락처 *</label>
+              <input type="tel" name="phone" required placeholder="010-0000-0000" ${disabledAttr}
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-sky-500 outline-none disabled:bg-slate-100" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">학년 (1~12) *</label>
+              <select name="grade" onchange="toggleMinorConsent(this.value)" required ${disabledAttr}
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-sky-500 outline-none disabled:bg-slate-100">
+                <option value="">학년 선택</option>
+                ${Array.from({length: 12}, (_, i) => i + 1).map(g => `<option value="${g}">${g}학년 (${g <= 6 ? '초'+g : g <= 9 ? '중'+(g-6) : '고'+(g-9)})</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">지역 *</label>
+              <select name="region" required ${disabledAttr}
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-sky-500 outline-none disabled:bg-slate-100">
+                ${regions.map(r => `<option value="${r}" ${r === '인천' ? 'selected' : ''}>${r}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          <!-- 만 14세 미만(1~7학년) 법정대리인 동의 박스 -->
+          <div id="minor-consent-box" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-4 space-y-3">
+            <div class="text-xs font-bold text-amber-900">⚠️ 만 14세 미만(1~7학년) 법정대리인(부모) 정보 및 동의 필수</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input type="text" id="guardian-name-input" name="guardianName" placeholder="법정대리인(부모) 성명"
+                class="w-full px-3 py-2 rounded-lg border border-amber-300 text-sm bg-white outline-none" />
+              <input type="tel" id="guardian-phone-input" name="guardianPhone" placeholder="법정대리인 연락처 (010-0000-0000)"
+                class="w-full px-3 py-2 rounded-lg border border-amber-300 text-sm bg-white outline-none" />
+            </div>
+            <label class="flex items-start gap-2.5 cursor-pointer">
+              <input type="checkbox" id="minor-consent-checkbox" name="parentConsent" class="mt-0.5 w-4 h-4 rounded text-amber-600" />
+              <span class="text-xs text-amber-800">[필수] 법정대리인으로서 미성년자 선수의 대회 참가 및 개인정보 수집·이용에 동의합니다.</span>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">참가 종목 *</label>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="flex items-center justify-center gap-2 py-2.5 rounded-xl border border-slate-300 cursor-pointer hover:bg-slate-50 text-sm font-medium">
+                  <input type="radio" name="discipline" value="스키" checked ${disabledAttr} /> ⛷️ 스키
+                </label>
+                <label class="flex items-center justify-center gap-2 py-2.5 rounded-xl border border-slate-300 cursor-pointer hover:bg-slate-50 text-sm font-medium">
+                  <input type="radio" name="discipline" value="스노보드" ${disabledAttr} /> 🏂 스노보드
+                </label>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">리프트권 구매 수량 *</label>
+              <select name="liftTicketQty" required ${disabledAttr}
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-sky-500 outline-none disabled:bg-slate-100">
+                <option value="0">구매 안함 (0일권)</option>
+                <option value="0.5">0.5일권</option>
+                <option value="1" selected>1일권</option>
+                <option value="1.5">1.5일권</option>
+                <option value="2">2일권</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-2">출전대회 선택 (복수 선택 가능) *</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              ${state.competitions.map(c => {
+                const open = isCompetitionOpen(c);
+                return `
+                  <label class="flex items-center justify-between p-3 rounded-xl border ${open ? 'border-slate-200 hover:bg-slate-50 cursor-pointer' : 'border-slate-100 bg-slate-50 opacity-60 cursor-not-allowed'}">
+                    <div class="flex items-center gap-2.5">
+                      <input type="checkbox" name="competitions" value="${c.title}" ${open ? '' : 'disabled'} class="w-4 h-4 rounded text-sky-600" />
+                      <span class="text-sm font-medium text-slate-800">${c.title}</span>
+                    </div>
+                    <span class="text-[11px] font-bold px-2 py-0.5 rounded ${open ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'}">
+                      ${open ? '접수중' : '마감'}
+                    </span>
+                  </label>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-4">
+            <label class="flex items-start gap-2.5 cursor-pointer">
+              <input type="checkbox" name="policyAgreed" required ${disabledAttr} class="mt-1 w-4 h-4 rounded text-sky-600" />
+              <div class="text-xs text-slate-700">
+                <span class="font-bold text-slate-900">[필수] 협회 회원등록 및 대회 운영정책 동의</span>
+                <p class="text-slate-500 mt-0.5">인천광역시 스키·스노보드 협회 운영 규정, 안전 수칙 및 개인정보 처리방침에 동의합니다.</p>
+              </div>
+            </label>
+          </div>
+
+          <button type="submit" ${disabledAttr}
+            class="w-full py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-sm shadow-sm transition">
+            ${anyOpen ? '선수 참가 신청 제출하기' : '접수가 마감되었습니다'}
+          </button>
+        </form>
+      `;
+    }
+
+    function renderNonAthleteForm(anyOpen) {
+      const affiliations = ['협회 관계자', '대회 운영 관계자', '부모', '출전팀 관계자', '참관자'];
+      const disabledAttr = anyOpen ? '' : 'disabled';
+
+      return `
+        <form id="non-athlete-form" onsubmit="handleNonAthleteSubmit(event)" class="space-y-5">
+          <div class="border-b border-slate-100 pb-3">
+            <h3 class="text-lg font-bold text-slate-900">비선수 참가 신청서</h3>
+            <p class="text-xs text-slate-500 mt-0.5">관계자, 학부모, 참관자 등 비선수 인원의 현장 출입 및 안전 관리를 위한 접수입니다.</p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">소속 구분 *</label>
+              <select name="affiliationType" required ${disabledAttr}
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-sky-500 outline-none disabled:bg-slate-100">
+                ${affiliations.map(a => `<option value="${a}">${a}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">성명 *</label>
+              <input type="text" name="name" required placeholder="홍길동" ${disabledAttr}
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-sky-500 outline-none disabled:bg-slate-100" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">생년월일 6자리 *</label>
+              <input type="text" name="rrn" required maxlength="6" pattern="\\d{6}" placeholder="800101" ${disabledAttr}
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-sky-500 outline-none disabled:bg-slate-100" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">성별 *</label>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-slate-300 cursor-pointer hover:bg-slate-50 text-sm">
+                  <input type="radio" name="gender" value="남" checked ${disabledAttr} /> 남
+                </label>
+                <label class="flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-slate-300 cursor-pointer hover:bg-slate-50 text-sm">
+                  <input type="radio" name="gender" value="여" ${disabledAttr} /> 여
+                </label>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">연락처 *</label>
+              <input type="tel" name="phone" required placeholder="010-0000-0000" ${disabledAttr}
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-sky-500 outline-none disabled:bg-slate-100" />
+            </div>
+          </div>
+
+          <button type="submit" ${disabledAttr}
+            class="w-full py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-sm shadow-sm transition">
+            ${anyOpen ? '비선수 참가 신청 제출하기' : '접수가 마감되었습니다'}
+          </button>
+        </form>
+      `;
+    }
+
+    function toggleMinorConsent(gradeVal) {
+      const box = document.getElementById('minor-consent-box');
+      const cb = document.getElementById('minor-consent-checkbox');
+      const gName = document.getElementById('guardian-name-input');
+      const gPhone = document.getElementById('guardian-phone-input');
+      if (!box) return;
+      const g = parseInt(gradeVal, 10);
+      if (g >= 1 && g <= 7) {
+        box.classList.remove('hidden');
+        cb.required = true;
+        gName.required = true;
+        gPhone.required = true;
+      } else {
+        box.classList.add('hidden');
+        cb.required = false;
+        gName.required = false;
+        gPhone.required = false;
+        cb.checked = false;
+      }
+    }
+
+    function handleAthleteSubmit(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const selectedComps = fd.getAll('competitions');
+      if (selectedComps.length === 0) {
+        showToast('출전할 대회를 최소 1개 이상 선택해 주세요.', 'warning');
+        return;
+      }
+      const rawName = fd.get('name').trim();
+      const now = getCurrentTimestamp();
+
+      const newReg = {
+        id: Date.now(),
+        type: 'ATHLETE',
+        name: rawName,
+        maskedName: maskName(rawName),
+        rrn: 'AES-256 암호화 저장됨',
+        gender: fd.get('gender'),
+        phone: fd.get('phone').trim(),
+        teamOrSchool: fd.get('teamOrSchool').trim(),
+        extraOrg: fd.get('extraOrg').trim(),
+        grade: parseInt(fd.get('grade'), 10),
+        discipline: fd.get('discipline'),
+        region: fd.get('region'),
+        competitions: selectedComps,
+        bibReceived: false,
+        bibReturned: false,
+        liftTicketQty: parseFloat(fd.get('liftTicketQty')),
+        policyAgreed: fd.get('policyAgreed') === 'on',
+        policyAgreedAt: now,
+        guardianName: (fd.get('guardianName') || '').trim(),
+        guardianPhone: (fd.get('guardianPhone') || '').trim(),
+        parentConsent: fd.get('parentConsent') === 'on',
+        isConfirmed: false,
+        isCheckedIn: false,
+        createdAt: now,
+      };
+
+      state.registrations.unshift(newReg);
+      e.target.reset();
+      toggleMinorConsent('');
+      renderNav();
+      showToast(`${newReg.maskedName} 선수의 참가 신청이 접수되었습니다. (관리자 확정 후 명단 공개)`, 'success');
+    }
+
+    function handleNonAthleteSubmit(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const rawName = fd.get('name').trim();
+      const newReg = {
+        id: Date.now(),
+        type: 'NON_ATHLETE',
+        affiliationType: fd.get('affiliationType'),
+        name: rawName,
+        maskedName: maskName(rawName),
+        rrn: '생년월일 6자리 (암호화)',
+        gender: fd.get('gender'),
+        phone: fd.get('phone').trim(),
+        isConfirmed: false,
+        isCheckedIn: false,
+        createdAt: getCurrentTimestamp(),
+      };
+
+      state.registrations.unshift(newReg);
+      e.target.reset();
+      renderNav();
+      showToast(`${newReg.maskedName}(${newReg.affiliationType}) 님의 비선수 신청이 접수되었습니다.`, 'success');
+    }
+
+    // --- PUB-04: 출전선수/팀 정보 ---
+    function renderPUB04() {
+      const confirmedAthletes = state.registrations.filter(r => r.type === 'ATHLETE' && r.isConfirmed);
+      const filtered = confirmedAthletes.filter(a => {
+        const matchDisc = state.pub04Filter.discipline === 'ALL' || a.discipline === state.pub04Filter.discipline;
+        const matchComp = state.pub04Filter.competition === 'ALL' || a.competitions.includes(state.pub04Filter.competition);
+        return matchDisc && matchComp;
+      });
+
+      return `
+        <div class="space-y-4">
+          <div class="bg-sky-50 border border-sky-200 rounded-2xl p-4 flex items-center justify-between flex-wrap gap-2 text-xs text-sky-900">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded bg-sky-600 text-white font-bold">개인정보 보호</span>
+              <span>관리자 체크리스트에서 <strong>확정(✓)</strong>된 선수만 표시되며, 주민번호·연락처·실명은 API 응답에서 완전히 제외됩니다.</span>
+            </div>
+            <span class="font-bold">확정 선수: ${filtered.length}명</span>
+          </div>
+
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-wrap items-center gap-3">
+            <select onchange="state.pub04Filter.discipline=this.value; renderContent();"
+              class="px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="ALL" ${state.pub04Filter.discipline==='ALL'?'selected':''}>전체 종목</option>
+              <option value="스키" ${state.pub04Filter.discipline==='스키'?'selected':''}>스키</option>
+              <option value="스노보드" ${state.pub04Filter.discipline==='스노보드'?'selected':''}>스노보드</option>
+            </select>
+            <select onchange="state.pub04Filter.competition=this.value; renderContent();"
+              class="px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="ALL" ${state.pub04Filter.competition==='ALL'?'selected':''}>전체 대회</option>
+              ${state.competitions.map(c => `<option value="${c.title}" ${state.pub04Filter.competition===c.title?'selected':''}>${c.title}</option>`).join('')}
+            </select>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
+                    <th class="py-3.5 px-4">성명 (비식별)</th>
+                    <th class="py-3.5 px-4">소속팀 / 학교</th>
+                    <th class="py-3.5 px-4">종목</th>
+                    <th class="py-3.5 px-4">지역</th>
+                    <th class="py-3.5 px-4">출전대회</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-sm">
+                  ${filtered.length === 0 ? `
+                    <tr><td colspan="5" class="py-10 text-center text-slate-400">조건에 해당하는 확정 선수가 없습니다.</td></tr>
+                  ` : filtered.map(a => `
+                    <tr class="hover:bg-slate-50 transition">
+                      <td class="py-3.5 px-4 font-bold text-slate-900">${a.maskedName}</td>
+                      <td class="py-3.5 px-4 text-slate-700">${a.teamOrSchool}${a.extraOrg ? ` <span class="text-xs text-slate-400">(${a.extraOrg})</span>` : ''}</td>
+                      <td class="py-3.5 px-4">
+                        <span class="px-2.5 py-1 rounded-lg text-xs font-semibold ${a.discipline === '스키' ? 'bg-sky-50 text-sky-700' : 'bg-indigo-50 text-indigo-700'}">${a.discipline}</span>
+                      </td>
+                      <td class="py-3.5 px-4 text-slate-600">${a.region}</td>
+                      <td class="py-3.5 px-4">
+                        <div class="flex flex-wrap gap-1">
+                          ${a.competitions.map(c => `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-medium">${c}</span>`).join('')}
+                        </div>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- PUB-05: 비상연락망 ---
+    function renderPUB05() {
+      return `
+        <div class="space-y-4">
+          <div class="bg-rose-50 border border-rose-200 rounded-2xl p-4 text-xs text-rose-900 flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded bg-rose-600 text-white font-bold">긴급 대응</span>
+            <span>부상자 발생 또는 슬로프 안전 이상 징후 발견 시 아래 담당자에게 즉시 연락해 주세요. (모바일에서 번호 터치 시 바로 통화 연결)</span>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
+                    <th class="py-3.5 px-4">구분</th>
+                    <th class="py-3.5 px-4">성명</th>
+                    <th class="py-3.5 px-4">소속 / 직위</th>
+                    <th class="py-3.5 px-4">주요 임무</th>
+                    <th class="py-3.5 px-4 text-right">연락처</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-sm">
+                  ${state.emergencyContacts.map(c => `
+                    <tr class="hover:bg-slate-50 transition">
+                      <td class="py-3.5 px-4"><span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 text-xs font-bold">${c.category}</span></td>
+                      <td class="py-3.5 px-4 font-bold text-slate-900">${c.name}</td>
+                      <td class="py-3.5 px-4 text-slate-700">${c.affiliationTitle}</td>
+                      <td class="py-3.5 px-4 text-slate-600 text-xs sm:text-sm">${c.duty}</td>
+                      <td class="py-3.5 px-4 text-right">
+                        <a href="tel:${c.phone.replace(/-/g, '')}"
+                          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
+                          📞 ${c.phone}
+                        </a>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- PUB-06: 안전관리 (배치도 SVG + 확대 모달) ---
+    function getSafetyMapSvg(type) {
+      if (type === 'STAFF') {
+        return `
+          <svg viewBox="0 0 640 360" class="w-full h-auto rounded-xl bg-sky-50 border border-slate-200">
+            <rect width="640" height="360" fill="#f0f9ff" />
+            <path d="M 80 40 L 220 320 L 420 320 L 560 40 Z" fill="#ffffff" stroke="#bae6fd" stroke-width="3" />
+            <text x="320" y="30" text-anchor="middle" font-size="14" font-weight="bold" fill="#0f172a">슬로프 안전인력 배치도 (스타트 → 피니시)</text>
+            <circle cx="320" cy="70" r="16" fill="#0284c7" />
+            <text x="320" y="75" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">S1</text>
+            <text x="385" y="75" font-size="12" font-weight="bold" fill="#0369a1">스타트 심판·안전요원 (2명)</text>
+            <circle cx="230" cy="155" r="14" fill="#0ea5e9" />
+            <text x="230" y="160" text-anchor="middle" font-size="10" font-weight="bold" fill="#fff">P1</text>
+            <text x="115" y="160" font-size="11" font-weight="bold" fill="#334155">좌측 패트롤</text>
+            <circle cx="410" cy="185" r="14" fill="#0ea5e9" />
+            <text x="410" y="190" text-anchor="middle" font-size="10" font-weight="bold" fill="#fff">P2</text>
+            <text x="435" y="190" font-size="11" font-weight="bold" fill="#334155">우측 급경사 패트롤</text>
+            <rect x="240" y="275" width="160" height="36" rx="8" fill="#0f172a" />
+            <text x="320" y="298" text-anchor="middle" font-size="12" font-weight="bold" fill="#ffffff">피니시 운영본부 (총괄 4명)</text>
+          </svg>
+        `;
+      }
+      return `
+        <svg viewBox="0 0 640 360" class="w-full h-auto rounded-xl bg-rose-50/40 border border-slate-200">
+          <rect width="640" height="360" fill="#fff1f2" />
+          <path d="M 80 40 L 220 320 L 420 320 L 560 40 Z" fill="#ffffff" stroke="#fecdd3" stroke-width="3" />
+          <text x="320" y="30" text-anchor="middle" font-size="14" font-weight="bold" fill="#0f172a">안전물자(구급차 · 소화기 · AED) 배치도</text>
+          <rect x="445" y="255" width="135" height="44" rx="8" fill="#e11d48" />
+          <text x="512" y="281" text-anchor="middle" font-size="12" font-weight="bold" fill="#ffffff">🚑 구급차 상시 대기</text>
+          <rect x="255" y="265" width="130" height="34" rx="8" fill="#059669" />
+          <text x="320" y="286" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">⚡ AED #1 (피니시)</text>
+          <rect x="255" y="65" width="130" height="30" rx="8" fill="#059669" />
+          <text x="320" y="84" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">⚡ AED #2 (스타트)</text>
+          <circle cx="155" cy="275" r="18" fill="#ea580c" />
+          <text x="155" y="280" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">소화</text>
+          <text x="155" y="310" text-anchor="middle" font-size="11" font-weight="bold" fill="#9a3412">대기텐트 소화기 (2대)</text>
+        </svg>
+      `;
+    }
+
+    function renderPUB06() {
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+              <div>
+                <h3 class="font-bold text-slate-900 text-base">1. 안전인력 배치도</h3>
+                <p class="text-xs text-slate-500 mt-0.5">스타트·코스 패트롤·피니시 운영본부 배치 현황</p>
+              </div>
+              <button onclick="openMapModal('STAFF')" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">
+                🔍 확대 보기
+              </button>
+            </div>
+            <div class="p-5 cursor-pointer" onclick="openMapModal('STAFF')">
+              ${getSafetyMapSvg('STAFF')}
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+              <div>
+                <h3 class="font-bold text-slate-900 text-base">2. 안전물자(구급차·소화기·AED) 배치도</h3>
+                <p class="text-xs text-slate-500 mt-0.5">응급차량 진입로, 자동심장충격기(AED) 및 소화기 위치</p>
+              </div>
+              <button onclick="openMapModal('EQUIPMENT')" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">
+                🔍 확대 보기
+              </button>
+            </div>
+            <div class="p-5 cursor-pointer" onclick="openMapModal('EQUIPMENT')">
+              ${getSafetyMapSvg('EQUIPMENT')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function openMapModal(type) {
+      state.zoomLevel = 1;
+      document.getElementById('modal-map-title').textContent =
+        type === 'STAFF' ? '안전인력 배치도 (확대 뷰어)' : '안전물자(구급차·소화기·AED) 배치도 (확대 뷰어)';
+      document.getElementById('modal-map-container').innerHTML = getSafetyMapSvg(type);
+      document.getElementById('modal-map-container').style.transform = 'scale(1)';
+      document.getElementById('zoom-level-text').textContent = '100%';
+      document.getElementById('image-modal').classList.remove('hidden');
+    }
+
+    function closeMapModal() {
+      document.getElementById('image-modal').classList.add('hidden');
+    }
+
+    function zoomMap(delta) {
+      state.zoomLevel = Math.min(2.5, Math.max(0.5, state.zoomLevel + delta));
+      document.getElementById('modal-map-container').style.transform = `scale(${state.zoomLevel})`;
+      document.getElementById('zoom-level-text').textContent = `${Math.round(state.zoomLevel * 100)}%`;
+    }
+
+    function resetZoom() {
+      state.zoomLevel = 1;
+      document.getElementById('modal-map-container').style.transform = 'scale(1)';
+      document.getElementById('zoom-level-text').textContent = '100%';
+    }
+
+    // --- PUB-07: 대회결과 (공개 승인된 결과만 순위표 노출) ---
+    function renderPUB07() {
+      const f = state.pub07Filter;
+      const publishedRows = getComputedRaceRows().filter(r => r.isPublished && r.total !== null);
+      const filtered = publishedRows.filter(r => {
+        const matchComp = f.competition === 'ALL' || r.competition === f.competition;
+        const matchGrade = f.grade === 'ALL' || String(r.grade) === String(f.grade);
+        const matchDisc = f.discipline === 'ALL' || r.discipline === f.discipline;
+        return matchComp && matchGrade && matchDisc;
+      }).sort((a, b) => {
+        if (a.competition !== b.competition) return a.competition.localeCompare(b.competition);
+        if (a.grade !== b.grade) return a.grade - b.grade;
+        return (a.rank || 999) - (b.rank || 999);
+      });
+
+      const grades = [...new Set(publishedRows.map(r => r.grade))].sort((a, b) => a - b);
+
+      return `
+        <div class="space-y-4">
+          <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center justify-between flex-wrap gap-2 text-xs text-amber-900">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded bg-amber-600 text-white font-bold">공식 기록</span>
+              <span>관리자 최종 기록 집계(ADM-08)에서 공개 승인된 결과만 표출됩니다. (출전 대회 + 학년 그룹별 합계 오름차순 순위)</span>
+            </div>
+            <span class="font-bold">공개 결과: ${filtered.length}건</span>
+          </div>
+
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-wrap items-center gap-3">
+            <select onchange="state.pub07Filter.competition=this.value; renderContent();"
+              class="px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white font-semibold">
+              <option value="ALL" ${f.competition==='ALL'?'selected':''}>전체 대회</option>
+              ${state.competitions.map(c => `<option value="${c.title}" ${f.competition===c.title?'selected':''}>${c.title}</option>`).join('')}
+            </select>
+            <select onchange="state.pub07Filter.grade=this.value; renderContent();"
+              class="px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="ALL" ${f.grade==='ALL'?'selected':''}>전체 학년</option>
+              ${grades.map(g => `<option value="${g}" ${String(f.grade)===String(g)?'selected':''}>${g}학년</option>`).join('')}
+            </select>
+            <select onchange="state.pub07Filter.discipline=this.value; renderContent();"
+              class="px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="ALL" ${f.discipline==='ALL'?'selected':''}>전체 종목</option>
+              <option value="스키" ${f.discipline==='스키'?'selected':''}>스키</option>
+              <option value="스노보드" ${f.discipline==='스노보드'?'selected':''}>스노보드</option>
+            </select>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
+                    <th class="py-3.5 px-4">순위</th>
+                    <th class="py-3.5 px-4">출전대회</th>
+                    <th class="py-3.5 px-4">학년</th>
+                    <th class="py-3.5 px-4">성명 (비식별)</th>
+                    <th class="py-3.5 px-4">소속</th>
+                    <th class="py-3.5 px-4">성별/종목</th>
+                    <th class="py-3.5 px-4 text-right">1차 기록</th>
+                    <th class="py-3.5 px-4 text-right">2차 기록</th>
+                    <th class="py-3.5 px-4 text-right">합계 기록</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-sm">
+                  ${filtered.length === 0 ? `
+                    <tr><td colspan="9" class="py-12 text-center text-slate-400">공개된 공식 대회결과가 없습니다.</td></tr>
+                  ` : filtered.map(r => `
+                    <tr class="hover:bg-slate-50 transition">
+                      <td class="py-3.5 px-4">${renderRankBadge(r.rank)}</td>
+                      <td class="py-3.5 px-4 font-semibold text-slate-800 text-xs">${r.competition}</td>
+                      <td class="py-3.5 px-4 font-bold text-slate-700">${r.grade}학년</td>
+                      <td class="py-3.5 px-4 font-bold text-slate-900">${r.maskedName}</td>
+                      <td class="py-3.5 px-4 text-slate-600 text-xs sm:text-sm">${r.teamOrSchool}</td>
+                      <td class="py-3.5 px-4 text-xs">
+                        <span class="text-slate-500 mr-1">${r.gender}</span>
+                        <span class="px-2 py-0.5 rounded font-semibold ${r.discipline==='스키'?'bg-sky-50 text-sky-700':'bg-indigo-50 text-indigo-700'}">${r.discipline}</span>
+                      </td>
+                      <td class="py-3.5 px-4 text-right font-mono text-slate-600">${r.run1.toFixed(2)}s</td>
+                      <td class="py-3.5 px-4 text-right font-mono text-slate-600">${r.run2.toFixed(2)}s</td>
+                      <td class="py-3.5 px-4 text-right font-mono font-extrabold text-sky-700">${r.total.toFixed(2)}s</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // [5] 관리자 및 운영자 페이지 (ADM-01 ~ ADM-08)
+    // =========================================================================
+
+    // --- ADM-01: 대회 운영 및 마감 관리 ---
+    function renderADM01() {
+      const isSuperAdmin = state.currentRole === 'SUPER_ADMIN';
+
+      return `
+        <div class="space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+              <h3 class="font-bold text-slate-900 text-base">4개 통합 대회 접수 마감일시 및 상태 제어</h3>
+              <span class="text-xs text-slate-500">변경 즉시 PUB-03 참가 신청 화면에 반영됩니다.</span>
+            </div>
+            <div class="divide-y divide-slate-100">
+              ${state.competitions.map(c => {
+                const open = isCompetitionOpen(c);
+                return `
+                  <div class="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div>
+                      <div class="flex items-center gap-2">
+                        <h4 class="font-bold text-slate-900 text-base">${c.title}</h4>
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${open ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}">
+                          ${open ? 'OPEN (접수중)' : 'CLOSED (마감)'}
+                        </span>
+                      </div>
+                      <p class="text-xs text-slate-500 mt-1">현재 설정된 마감일시: ${c.deadline.replace('T', ' ')}</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2.5">
+                      <input type="datetime-local" value="${c.deadline}" onchange="updateCompDeadline(${c.id}, this.value)"
+                        class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white outline-none focus:ring-2 focus:ring-sky-500" />
+                      <button onclick="toggleCompStatus(${c.id})"
+                        class="px-4 py-2 rounded-xl text-xs font-bold shadow-sm transition ${
+                          c.status === 'OPEN' ? 'bg-rose-600 hover:bg-rose-700 text-white' : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                        }">
+                        ${c.status === 'OPEN' ? '즉시 마감 처리' : '접수 다시 열기'}
+                      </button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          ${isSuperAdmin ? `
+            <div class="bg-rose-50 border border-rose-200 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-rose-600 text-white text-xs font-bold mb-2">
+                  최상위 관리자(SUPER_ADMIN) 전용
+                </div>
+                <h4 class="font-bold text-rose-950 text-base">대회 종료 후 주민등록번호 일괄 파기</h4>
+                <p class="text-xs text-rose-800 mt-1">개인정보보호법 준수를 위해 상해보험 가입이 완료된 전체 신청자의 암호화 주민번호 데이터를 즉시 파기(NULL 처리)합니다.</p>
+              </div>
+              <button onclick="purgeRrnData()"
+                class="shrink-0 px-5 py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold shadow-sm transition">
+                🗑️ 주민번호 일괄 파기 실행
+              </button>
+            </div>
+          ` : `
+            <div class="bg-slate-100 border border-slate-200 rounded-2xl p-4 text-xs text-slate-600">
+              ℹ️ 대회 종료 후 <strong>주민등록번호 일괄 파기</strong> 기능은 <strong>최상위 관리자(S)</strong> 권한으로 전환 시 활성화됩니다.
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function updateCompDeadline(id, newVal) {
+      const comp = state.competitions.find(c => c.id === id);
+      if (comp && newVal) {
+        comp.deadline = newVal;
+        renderContent();
+        showToast(`[${comp.title}] 마감일시가 ${newVal.replace('T', ' ')}로 변경되었습니다.`, 'success');
+      }
+    }
+
+    function toggleCompStatus(id) {
+      const comp = state.competitions.find(c => c.id === id);
+      if (comp) {
+        comp.status = comp.status === 'OPEN' ? 'CLOSED' : 'OPEN';
+        renderContent();
+        showToast(`[${comp.title}] 상태가 ${comp.status === 'OPEN' ? '접수중(OPEN)' : '접수마감(CLOSED)'}으로 변경되었습니다.`, 'info');
+      }
+    }
+
+    function purgeRrnData() {
+      if (state.currentRole !== 'SUPER_ADMIN') {
+        showToast('최상위 관리자(S) 전용 기능입니다.', 'warning');
+        return;
+      }
+      state.registrations.forEach(r => { r.rrn = '파기됨 (NULL)'; });
+      renderContent();
+      showToast('전체 신청자의 암호화 주민등록번호가 일괄 파기(NULL) 처리되었습니다.', 'success');
+    }
+
+    // --- ADM-02: 신청자 목록 (마감 후 체크리스트 + CSV 다운로드 + 인쇄) ---
+    function renderADM02() {
+      const isAthlete = state.adm02Tab === 'ATHLETE';
+      const canExport = state.currentRole === 'SUPER_ADMIN' || state.currentRole === 'ADMIN';
+      const list = state.registrations.filter(r => r.type === state.adm02Tab);
+
+      document.getElementById('view-actions').innerHTML = `
+        <button onclick="printApplicantList()"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs sm:text-sm font-bold shadow-sm transition">
+          🖨️ 목록 인쇄
+        </button>
+        ${canExport ? `
+          <button onclick="downloadCSV()"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">
+            📥 엑셀(CSV) 다운로드
+          </button>
+        ` : `
+          <span class="px-3 py-2 rounded-xl bg-slate-100 text-slate-500 text-xs font-semibold">CSV 다운로드: 관리자(A/S) 전용</span>
+        `}
+      `;
+
+      return `
+        <div class="space-y-4">
+          <div class="print-only-header hidden mb-4">
+            <h1 class="text-xl font-bold">인천 스키·스노보드 대회 최종 참가 신청 ${isAthlete ? '선수' : '비선수'} 목록</h1>
+            <p class="text-xs text-slate-600 mt-1">출력일시: ${getCurrentTimestamp()} · 총 ${list.length}명</p>
+          </div>
+
+          <div class="no-print bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm grid grid-cols-2 gap-1.5 max-w-md">
+            <button onclick="state.adm02Tab='ATHLETE'; renderContent();"
+              class="py-2.5 rounded-xl text-xs sm:text-sm font-bold transition ${isAthlete ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}">
+              선수 신청자 (${state.registrations.filter(r => r.type==='ATHLETE').length})
+            </button>
+            <button onclick="state.adm02Tab='NON_ATHLETE'; renderContent();"
+              class="py-2.5 rounded-xl text-xs sm:text-sm font-bold transition ${!isAthlete ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}">
+              비선수 신청자 (${state.registrations.filter(r => r.type==='NON_ATHLETE').length})
+            </button>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
+                    <th class="py-3.5 px-4 text-center">확정(PUB-04)</th>
+                    <th class="py-3.5 px-4">성명 (실명)</th>
+                    ${isAthlete ? `
+                      <th class="py-3.5 px-4">소속팀 / 학년</th>
+                      <th class="py-3.5 px-4">종목 / 지역</th>
+                      <th class="py-3.5 px-4">출전대회</th>
+                      <th class="py-3.5 px-4 text-center">리프트권</th>
+                    ` : `
+                      <th class="py-3.5 px-4">소속 구분</th>
+                      <th class="py-3.5 px-4">성별</th>
+                    `}
+                    <th class="py-3.5 px-4">연락처</th>
+                    <th class="py-3.5 px-4">주민번호 상태</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-sm">
+                  ${list.map(r => `
+                    <tr class="hover:bg-slate-50 transition ${r.isConfirmed ? 'bg-emerald-50/20' : ''}">
+                      <td class="py-3.5 px-4 text-center">
+                        <input type="checkbox" ${r.isConfirmed ? 'checked' : ''} onchange="toggleConfirmed(${r.id})"
+                          class="w-5 h-5 rounded text-emerald-600 cursor-pointer" />
+                      </td>
+                      <td class="py-3.5 px-4">
+                        <div class="font-bold text-slate-900">${r.name}</div>
+                        <div class="text-[11px] text-slate-400">공개: ${r.maskedName}</div>
+                      </td>
+                      ${isAthlete ? `
+                        <td class="py-3.5 px-4 text-xs text-slate-700">${r.teamOrSchool}${r.extraOrg ? ` (${r.extraOrg})` : ''}<br/><span class="text-slate-400">${r.grade}학년 · ${r.gender}</span></td>
+                        <td class="py-3.5 px-4 text-xs"><span class="px-2 py-0.5 rounded font-semibold ${r.discipline==='스키'?'bg-sky-50 text-sky-700':'bg-indigo-50 text-indigo-700'}">${r.discipline}</span> · ${r.region}</td>
+                        <td class="py-3.5 px-4 text-xs">${(r.competitions || []).map(c => `<span class="inline-block mr-1 mb-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px]">${c}</span>`).join('')}</td>
+                        <td class="py-3.5 px-4 text-center text-xs font-bold text-slate-700">${r.liftTicketQty}일</td>
+                      ` : `
+                        <td class="py-3.5 px-4 text-xs font-semibold text-slate-700">${r.affiliationType}</td>
+                        <td class="py-3.5 px-4 text-xs text-slate-600">${r.gender}</td>
+                      `}
+                      <td class="py-3.5 px-4 text-xs text-slate-600">${r.phone}</td>
+                      <td class="py-3.5 px-4 text-xs font-mono text-slate-500">${r.rrn}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function toggleConfirmed(id) {
+      const target = state.registrations.find(r => r.id === id);
+      if (!target) return;
+      target.isConfirmed = !target.isConfirmed;
+      renderNav();
+      renderContent();
+      showToast(`${target.name} 님이 ${target.isConfirmed ? '확정(PUB-04 공개)' : '미확정(비공개)'} 처리되었습니다.`, target.isConfirmed ? 'success' : 'info');
+    }
+
+    function printApplicantList() {
+      window.print();
+    }
+
+    function downloadCSV() {
+      const isAthlete = state.adm02Tab === 'ATHLETE';
+      const list = state.registrations.filter(r => r.type === state.adm02Tab);
+      const escapeCsv = val => `"${String(val ?? '').replace(/"/g, '""')}"`;
+
+      let headers, rows;
+      if (isAthlete) {
+        headers = ['확정여부', '성명', '비식별성명', '소속팀/학교', '추가소속단체', '성별', '학년', '종목', '지역', '연락처', '주민번호상태', '리프트권', '출전대회', '빕수령', '빕반납', '정책동의', '신청일시'];
+        rows = list.map(r => [
+          r.isConfirmed ? '확정' : '미확정', r.name, r.maskedName, r.teamOrSchool, r.extraOrg || '',
+          r.gender, r.grade, r.discipline, r.region, r.phone, r.rrn, r.liftTicketQty,
+          (r.competitions || []).join(' / '), r.bibReceived ? 'T' : 'F', r.bibReturned ? 'T' : 'F',
+          r.policyAgreed ? 'T' : 'F', r.createdAt
+        ]);
+      } else {
+        headers = ['확정여부', '소속구분', '성명', '성별', '연락처', '생년월일상태', '신청일시'];
+        rows = list.map(r => [
+          r.isConfirmed ? '확정' : '미확정', r.affiliationType || '', r.name, r.gender, r.phone, r.rrn, r.createdAt
+        ]);
+      }
+
+      const csvContent = '\uFEFF' + [headers, ...rows].map(row => row.map(escapeCsv).join(',')).join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `인천스키스노보드_${isAthlete ? '선수' : '비선수'}_신청목록.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`${isAthlete ? '선수' : '비선수'} 신청자 목록 엑셀(CSV) 파일을 다운로드했습니다.`, 'success');
+    }
+
+    // --- ADM-03: 신청자 검색 ---
+    function renderADM03() {
+      const f = state.adm03Filter;
+      const regions = ['강원', '경기', '부산', '서울', '시흥', '인천'];
+
+      const filtered = state.registrations.filter(r => {
+        const kw = f.keyword.trim().toLowerCase();
+        const matchKw = !kw ||
+          (r.name || '').toLowerCase().includes(kw) ||
+          (r.phone || '').toLowerCase().includes(kw) ||
+          (r.teamOrSchool || '').toLowerCase().includes(kw) ||
+          (r.extraOrg || '').toLowerCase().includes(kw) ||
+          (r.affiliationType || '').toLowerCase().includes(kw);
+
+        const matchType = f.type === 'ALL' || r.type === f.type;
+        const matchDisc = f.discipline === 'ALL' || (r.type === 'ATHLETE' && r.discipline === f.discipline);
+        const matchRegion = f.region === 'ALL' || (r.type === 'ATHLETE' && r.region === f.region);
+        const matchComp = f.competition === 'ALL' || (r.type === 'ATHLETE' && (r.competitions || []).includes(f.competition));
+        const matchBib =
+          f.bib === 'ALL' ||
+          (r.type === 'ATHLETE' && (
+            (f.bib === 'RECEIVED' && r.bibReceived) ||
+            (f.bib === 'UNRECEIVED' && !r.bibReceived) ||
+            (f.bib === 'RETURNED' && r.bibReturned) ||
+            (f.bib === 'UNRETURNED' && r.bibReceived && !r.bibReturned)
+          ));
+        const matchConf =
+          f.confirmed === 'ALL' ||
+          (f.confirmed === 'CONFIRMED' && r.isConfirmed) ||
+          (f.confirmed === 'UNCONFIRMED' && !r.isConfirmed);
+
+        return matchKw && matchType && matchDisc && matchRegion && matchComp && matchBib && matchConf;
+      });
+
+      return `
+        <div class="space-y-4">
+          <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3">
+            <div class="flex flex-col sm:flex-row gap-2.5">
+              <input type="text" value="${f.keyword}" oninput="state.adm03Filter.keyword=this.value; renderContent();"
+                placeholder="성명, 연락처, 소속팀/학교, 소속단체 통합 검색..."
+                class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-sky-500" />
+              <button onclick="resetADM03Filter()"
+                class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-bold transition">
+                필터 초기화
+              </button>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+              <select onchange="state.adm03Filter.type=this.value; renderContent();" class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+                <option value="ALL" ${f.type==='ALL'?'selected':''}>구분: 전체</option>
+                <option value="ATHLETE" ${f.type==='ATHLETE'?'selected':''}>선수</option>
+                <option value="NON_ATHLETE" ${f.type==='NON_ATHLETE'?'selected':''}>비선수</option>
+              </select>
+              <select onchange="state.adm03Filter.discipline=this.value; renderContent();" class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+                <option value="ALL" ${f.discipline==='ALL'?'selected':''}>종목: 전체</option>
+                <option value="스키" ${f.discipline==='스키'?'selected':''}>스키</option>
+                <option value="스노보드" ${f.discipline==='스노보드'?'selected':''}>스노보드</option>
+              </select>
+              <select onchange="state.adm03Filter.region=this.value; renderContent();" class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+                <option value="ALL" ${f.region==='ALL'?'selected':''}>지역: 전체</option>
+                ${regions.map(rg => `<option value="${rg}" ${f.region===rg?'selected':''}>${rg}</option>`).join('')}
+              </select>
+              <select onchange="state.adm03Filter.competition=this.value; renderContent();" class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+                <option value="ALL" ${f.competition==='ALL'?'selected':''}>출전대회: 전체</option>
+                ${state.competitions.map(c => `<option value="${c.title}" ${f.competition===c.title?'selected':''}>${c.title}</option>`).join('')}
+              </select>
+              <select onchange="state.adm03Filter.bib=this.value; renderContent();" class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+                <option value="ALL" ${f.bib==='ALL'?'selected':''}>빕 상태: 전체</option>
+                <option value="RECEIVED" ${f.bib==='RECEIVED'?'selected':''}>빕 수령 완료</option>
+                <option value="UNRECEIVED" ${f.bib==='UNRECEIVED'?'selected':''}>빕 미수령</option>
+                <option value="RETURNED" ${f.bib==='RETURNED'?'selected':''}>빕 반납 완료</option>
+                <option value="UNRETURNED" ${f.bib==='UNRETURNED'?'selected':''}>수령 후 미반납</option>
+              </select>
+              <select onchange="state.adm03Filter.confirmed=this.value; renderContent();" class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+                <option value="ALL" ${f.confirmed==='ALL'?'selected':''}>확정 여부: 전체</option>
+                <option value="CONFIRMED" ${f.confirmed==='CONFIRMED'?'selected':''}>확정 (공개)</option>
+                <option value="UNCONFIRMED" ${f.confirmed==='UNCONFIRMED'?'selected':''}>미확정</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+              검색 결과: <strong class="text-slate-900">${filtered.length}건</strong> / 전체 ${state.registrations.length}건
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
+                    <th class="py-3 px-4">구분</th>
+                    <th class="py-3 px-4">성명</th>
+                    <th class="py-3 px-4">소속 / 정보</th>
+                    <th class="py-3 px-4">연락처</th>
+                    <th class="py-3 px-4">출전대회</th>
+                    <th class="py-3 px-4 text-center">빕(수령/반납)</th>
+                    <th class="py-3 px-4 text-center">확정</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-sm">
+                  ${filtered.length === 0 ? `
+                    <tr><td colspan="7" class="py-10 text-center text-slate-400">검색 조건에 일치하는 신청자가 없습니다.</td></tr>
+                  ` : filtered.map(r => `
+                    <tr class="hover:bg-slate-50">
+                      <td class="py-3 px-4"><span class="px-2 py-0.5 rounded text-xs font-bold ${r.type==='ATHLETE'?'bg-sky-50 text-sky-700':'bg-slate-100 text-slate-700'}">${r.type==='ATHLETE'?'선수':'비선수'}</span></td>
+                      <td class="py-3 px-4 font-bold text-slate-900">${r.name}</td>
+                      <td class="py-3 px-4 text-xs text-slate-600">${r.type==='ATHLETE'?`${r.teamOrSchool}${r.extraOrg?` (${r.extraOrg})`:''} · ${r.discipline} · ${r.grade}학년 · ${r.region}`:`${r.affiliationType} · ${r.gender}`}</td>
+                      <td class="py-3 px-4 text-xs text-slate-600">${r.phone}</td>
+                      <td class="py-3 px-4 text-xs">${r.type==='ATHLETE'?(r.competitions||[]).map(c=>`<span class="inline-block mr-1 mb-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px]">${c}</span>`).join(''):'<span class="text-slate-400">-</span>'}</td>
+                      <td class="py-3 px-4 text-center text-xs font-semibold">${r.type==='ATHLETE'?`<span class="${r.bibReceived?'text-sky-600':'text-slate-400'}">${r.bibReceived?'T':'F'}</span> / <span class="${r.bibReturned?'text-indigo-600':'text-slate-400'}">${r.bibReturned?'T':'F'}</span>`:'<span class="text-slate-400">-</span>'}</td>
+                      <td class="py-3 px-4 text-center"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${r.isConfirmed?'bg-emerald-50 text-emerald-700':'bg-slate-100 text-slate-500'}">${r.isConfirmed?'확정':'미확정'}</span></td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function resetADM03Filter() {
+      state.adm03Filter = { keyword: '', type: 'ALL', discipline: 'ALL', region: 'ALL', competition: 'ALL', bib: 'ALL', confirmed: 'ALL' };
+      renderContent();
+    }
+
+    // --- ADM-04: 대회 현장 출전 확인 ---
+    function renderADM04() {
+      const f = state.adm04Filter;
+      const athletes = state.registrations.filter(r => r.type === 'ATHLETE');
+      const filtered = athletes.filter(a => {
+        const kw = f.keyword.trim().toLowerCase();
+        const matchKw = !kw || a.name.toLowerCase().includes(kw) || a.teamOrSchool.toLowerCase().includes(kw);
+        const matchBib =
+          f.bibFilter === 'ALL' ||
+          (f.bibFilter === 'UNRECEIVED' && !a.bibReceived) ||
+          (f.bibFilter === 'UNRETURNED' && a.bibReceived && !a.bibReturned);
+        return matchKw && matchBib;
+      });
+
+      const checkedInCount = athletes.filter(a => a.isCheckedIn).length;
+      const unreceivedCount = athletes.filter(a => !a.bibReceived).length;
+      const unreturnedCount = athletes.filter(a => a.bibReceived && !a.bibReturned).length;
+
+      return `
+        <div class="space-y-4">
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span class="font-bold text-slate-700">📱 설상 현장 원터치 체크 (출전 확인: ${checkedInCount}/${athletes.length}명)</span>
+              <div class="flex flex-wrap gap-1.5">
+                <button onclick="state.adm04Filter.bibFilter='ALL'; renderContent();" class="px-3 py-1.5 rounded-lg font-bold ${f.bibFilter==='ALL'?'bg-slate-900 text-white':'bg-slate-100 text-slate-700'}">전체 (${athletes.length})</button>
+                <button onclick="state.adm04Filter.bibFilter='UNRECEIVED'; renderContent();" class="px-3 py-1.5 rounded-lg font-bold ${f.bibFilter==='UNRECEIVED'?'bg-amber-600 text-white':'bg-amber-50 text-amber-700'}">빕 미수령 (${unreceivedCount})</button>
+                <button onclick="state.adm04Filter.bibFilter='UNRETURNED'; renderContent();" class="px-3 py-1.5 rounded-lg font-bold ${f.bibFilter==='UNRETURNED'?'bg-rose-600 text-white':'bg-rose-50 text-rose-700'}">빕 미반납 (${unreturnedCount})</button>
+              </div>
+            </div>
+            <input type="text" value="${f.keyword}" oninput="state.adm04Filter.keyword=this.value; renderContent();"
+              placeholder="현장 선수 성명 또는 소속팀 빠른 검색..."
+              class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-sky-500" />
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            ${filtered.length === 0 ? `
+              <div class="col-span-full bg-white rounded-2xl p-10 text-center text-slate-400 border border-slate-200">해당 조건의 선수가 없습니다.</div>
+            ` : filtered.map(a => `
+              <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+                <div class="flex items-start justify-between">
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <h4 class="text-lg font-bold text-slate-900">${a.name}</h4>
+                      <span class="px-2 py-0.5 rounded text-xs font-bold ${a.discipline==='스키'?'bg-sky-50 text-sky-700':'bg-indigo-50 text-indigo-700'}">${a.discipline}</span>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-0.5">${a.teamOrSchool} · ${a.grade}학년 · ${a.region}</p>
+                  </div>
+                  <span class="text-xs font-semibold text-slate-500">리프트권 ${a.liftTicketQty}일</span>
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                  <button onclick="toggleFieldStatus(${a.id}, 'isCheckedIn')"
+                    class="py-3.5 px-2 rounded-xl text-xs font-bold border transition active:scale-95 ${a.isCheckedIn ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}">
+                    ${a.isCheckedIn ? '✅ 출전 확인됨' : '⬜ 출전 확인'}
+                  </button>
+                  <button onclick="toggleFieldStatus(${a.id}, 'bibReceived')"
+                    class="py-3.5 px-2 rounded-xl text-xs font-bold border transition active:scale-95 ${a.bibReceived ? 'bg-sky-600 text-white border-sky-700 shadow-sm' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}">
+                    ${a.bibReceived ? '🎽 빕 수령(T)' : '⬜ 빕 미수령(F)'}
+                  </button>
+                  <button onclick="toggleFieldStatus(${a.id}, 'bibReturned')"
+                    class="py-3.5 px-2 rounded-xl text-xs font-bold border transition active:scale-95 ${a.bibReturned ? 'bg-indigo-600 text-white border-indigo-700 shadow-sm' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}">
+                    ${a.bibReturned ? '↩️ 빕 반납(T)' : '⬜ 빕 미반납(F)'}
+                  </button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function toggleFieldStatus(id, field) {
+      const target = state.registrations.find(r => r.id === id);
+      if (!target) return;
+      target[field] = !target[field];
+      const labels = { isCheckedIn: '출전 확인', bibReceived: '빕 수령', bibReturned: '빕 반납' };
+      renderContent();
+      showToast(`${target.name} 선수 [${labels[field]}] → ${target[field] ? '완료(T)' : '해제(F)'}`, 'success');
+    }
+
+    // --- ADM-05: 대회 안전점검표 ---
+    function renderADM05() {
+      const total = state.safetyChecklist.length;
+      const done = state.safetyChecklist.filter(i => i.checked).length;
+      const pct = Math.round((done / total) * 100);
+
+      return `
+        <div class="space-y-4">
+          <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 class="font-bold text-slate-900 text-base">현장 안전점검 진행률</h3>
+              <p class="text-xs text-slate-500 mt-0.5">점검 체크 시 현재 접속 권한(${ROLES[state.currentRole].label}) 및 시각이 자동 기록됩니다.</p>
+            </div>
+            <div class="flex items-center gap-3 min-w-[200px]">
+              <div class="flex-1 h-3 bg-slate-100 rounded-full overflow-hidden">
+                <div class="h-full bg-emerald-500 transition-all duration-300" style="width:${pct}%"></div>
+              </div>
+              <span class="text-sm font-extrabold text-emerald-700">${done}/${total} (${pct}%)</span>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm divide-y divide-slate-100">
+            ${state.safetyChecklist.map(item => `
+              <div class="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${item.checked ? 'bg-emerald-50/20' : ''}">
+                <label class="flex items-start gap-3 cursor-pointer flex-1">
+                  <input type="checkbox" ${item.checked ? 'checked' : ''} onchange="toggleSafetyCheck(${item.id})"
+                    class="mt-1 w-5 h-5 rounded text-emerald-600 cursor-pointer shrink-0" />
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-bold">${item.category}</span>
+                      <span class="text-sm font-bold ${item.checked ? 'text-slate-900' : 'text-slate-700'}">${item.item}</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-1">점검자: ${item.inspector} · 최종 점검시각: ${item.updatedAt}</p>
+                  </div>
+                </label>
+                <input type="text" value="${item.remarks}" onchange="updateSafetyRemark(${item.id}, this.value)"
+                  placeholder="특이사항 메모 입력..."
+                  class="lg:w-72 px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-sky-500 outline-none" />
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function toggleSafetyCheck(id) {
+      const item = state.safetyChecklist.find(i => i.id === id);
+      if (item) {
+        item.checked = !item.checked;
+        item.inspector = item.checked ? ROLES[state.currentRole].short : '-';
+        item.updatedAt = item.checked ? getCurrentTimestamp() : '-';
+        renderContent();
+        showToast(`[${item.category}] 안전점검 항목이 ${item.checked ? '완료' : '미완료'} 처리되었습니다.`, 'success');
+      }
+    }
+
+    function updateSafetyRemark(id, val) {
+      const item = state.safetyChecklist.find(i => i.id === id);
+      if (item) {
+        item.remarks = val;
+        showToast('안전점검 특이사항이 저장되었습니다.', 'info');
+      }
+    }
+
+    // --- ADM-06: 회원등록 및 운영정책 동의 현황 ---
+    function renderADM06() {
+      const athletes = state.registrations.filter(r => r.type === 'ATHLETE');
+      const filtered = state.adm06Filter === 'DISAGREED' ? athletes.filter(a => !a.policyAgreed) : athletes;
+      const agreedCount = athletes.filter(a => a.policyAgreed).length;
+
+      return `
+        <div class="space-y-4">
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div class="text-xs font-semibold text-slate-600">
+              전체 선수 ${athletes.length}명 중 <span class="text-emerald-700 font-bold">${agreedCount}명 동의 완료</span> ·
+              <span class="text-rose-600 font-bold">${athletes.length - agreedCount}명 미동의</span>
+            </div>
+            <div class="flex gap-1.5">
+              <button onclick="state.adm06Filter='ALL'; renderContent();" class="px-3 py-1.5 rounded-lg text-xs font-bold ${state.adm06Filter==='ALL'?'bg-slate-900 text-white':'bg-slate-100 text-slate-700'}">전체 보기</button>
+              <button onclick="state.adm06Filter='DISAGREED'; renderContent();" class="px-3 py-1.5 rounded-lg text-xs font-bold ${state.adm06Filter==='DISAGREED'?'bg-rose-600 text-white':'bg-rose-50 text-rose-700'}">미동의자만 보기</button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
+                    <th class="py-3.5 px-4">성명</th>
+                    <th class="py-3.5 px-4">소속 / 학년</th>
+                    <th class="py-3.5 px-4">연락처</th>
+                    <th class="py-3.5 px-4 text-center">협회등록·운영정책 동의</th>
+                    <th class="py-3.5 px-4">동의 일시</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-sm">
+                  ${filtered.length === 0 ? `
+                    <tr><td colspan="5" class="py-10 text-center text-slate-400">해당 조건의 선수가 없습니다.</td></tr>
+                  ` : filtered.map(a => `
+                    <tr class="hover:bg-slate-50">
+                      <td class="py-3.5 px-4 font-bold text-slate-900">${a.name}</td>
+                      <td class="py-3.5 px-4 text-xs text-slate-600">${a.teamOrSchool} · ${a.grade}학년</td>
+                      <td class="py-3.5 px-4 text-xs text-slate-600">${a.phone}</td>
+                      <td class="py-3.5 px-4 text-center">
+                        <span class="px-2.5 py-1 rounded-full text-xs font-bold ${a.policyAgreed ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}">
+                          ${a.policyAgreed ? '동의 (T)' : '미동의 (F)'}
+                        </span>
+                      </td>
+                      <td class="py-3.5 px-4 text-xs text-slate-500">${a.policyAgreedAt}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- ADM-07: 현장 경기 기록 입력 (모바일 최적화) ---
+    function renderADM07() {
+      const f = state.adm07Filter;
+      const allRows = getComputedRaceRows();
+      const filtered = allRows.filter(r => {
+        const matchComp = f.competition === 'ALL' || r.competition === f.competition;
+        const matchGrade = f.grade === 'ALL' || String(r.grade) === String(f.grade);
+        const kw = f.keyword.trim().toLowerCase();
+        const matchKw = !kw || r.name.toLowerCase().includes(kw) || r.teamOrSchool.toLowerCase().includes(kw);
+        return matchComp && matchGrade && matchKw;
+      }).sort((a, b) => {
+        if (a.grade !== b.grade) return a.grade - b.grade;
+        return (a.rank || 999) - (b.rank || 999);
+      });
+
+      const grades = [...new Set(allRows.map(r => r.grade))].sort((a, b) => a - b);
+
+      return `
+        <div class="space-y-4">
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="text-xs font-semibold text-slate-600">📱 운영자 모바일 현장 입력 모드 · 1차/2차 기록 입력 시 <strong>합계 및 대회-학년별 순위</strong>가 즉시 자동 계산됩니다.</p>
+              <button onclick="navigateTo('ADM-08')" class="px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-bold">
+                최종 집계/공개 관리로 이동 →
+              </button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <select onchange="state.adm07Filter.competition=this.value; renderContent();" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white font-semibold">
+                <option value="ALL" ${f.competition==='ALL'?'selected':''}>전체 대회</option>
+                ${state.competitions.map(c => `<option value="${c.title}" ${f.competition===c.title?'selected':''}>${c.title}</option>`).join('')}
+              </select>
+              <select onchange="state.adm07Filter.grade=this.value; renderContent();" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+                <option value="ALL" ${f.grade==='ALL'?'selected':''}>전체 학년</option>
+                ${grades.map(g => `<option value="${g}" ${String(f.grade)===String(g)?'selected':''}>${g}학년</option>`).join('')}
+              </select>
+              <input type="text" value="${f.keyword}" oninput="state.adm07Filter.keyword=this.value; renderContent();"
+                placeholder="선수 성명 또는 소속 검색..."
+                class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-sky-500" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            ${filtered.length === 0 ? `
+              <div class="col-span-full bg-white rounded-2xl p-10 text-center text-slate-400 border border-slate-200">조건에 해당하는 출전 선수가 없습니다.</div>
+            ` : filtered.map(r => {
+              const safeId = r.key.replace(/[^a-zA-Z0-9_-]/g, '_');
+              return `
+                <div class="bg-white rounded-2xl p-5 border ${r.total !== null ? 'border-sky-200' : 'border-slate-200'} shadow-sm space-y-4">
+                  <div class="flex items-start justify-between gap-2">
+                    <div>
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-bold">${r.competition}</span>
+                        <span class="px-2 py-0.5 rounded text-[11px] font-bold ${r.discipline==='스키'?'bg-sky-50 text-sky-700':'bg-indigo-50 text-indigo-700'}">${r.discipline}</span>
+                      </div>
+                      <h4 class="text-lg font-bold text-slate-900 mt-1.5">${r.name} <span class="text-xs font-medium text-slate-500">(${r.gender} · ${r.grade}학년)</span></h4>
+                      <p class="text-xs text-slate-500">${r.teamOrSchool}</p>
+                    </div>
+                    <div class="text-right">
+                      <div class="mb-1">${renderRankBadge(r.rank)}</div>
+                      <div class="text-xs font-mono font-extrabold ${r.total !== null ? 'text-sky-700' : 'text-slate-400'}">
+                        합계: ${r.total !== null ? r.total.toFixed(2) + 's' : '미집계'}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+                    <div>
+                      <label class="block text-[11px] font-bold text-slate-600 mb-1">1차 기록 (초)</label>
+                      <input type="number" step="0.01" min="0" inputmode="decimal" id="run1-${safeId}"
+                        value="${r.run1 !== null ? r.run1 : ''}" placeholder="예: 42.35"
+                        class="w-full px-3 py-3 rounded-xl border border-slate-300 text-base font-mono font-bold text-slate-900 focus:ring-2 focus:ring-sky-500 outline-none" />
+                    </div>
+                    <div>
+                      <label class="block text-[11px] font-bold text-slate-600 mb-1">2차 기록 (초)</label>
+                      <input type="number" step="0.01" min="0" inputmode="decimal" id="run2-${safeId}"
+                        value="${r.run2 !== null ? r.run2 : ''}" placeholder="예: 41.80"
+                        class="w-full px-3 py-3 rounded-xl border border-slate-300 text-base font-mono font-bold text-slate-900 focus:ring-2 focus:ring-sky-500 outline-none" />
+                    </div>
+                  </div>
+                  <button onclick="saveRaceRecord('${r.key}', '${safeId}', '${r.name}')"
+                    class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-bold text-sm shadow-sm transition">
+                    기록 저장 및 순위 자동 집계
+                  </button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function saveRaceRecord(recordKey, safeId, athleteName) {
+      const r1Val = document.getElementById(`run1-${safeId}`).value.trim();
+      const r2Val = document.getElementById(`run2-${safeId}`).value.trim();
+      const run1 = r1Val === '' ? null : parseFloat(r1Val);
+      const run2 = r2Val === '' ? null : parseFloat(r2Val);
+
+      if ((r1Val !== '' && isNaN(run1)) || (r2Val !== '' && isNaN(run2))) {
+        showToast('올바른 숫자(초 단위)를 입력해 주세요.', 'warning');
+        return;
+      }
+
+      const prev = state.raceRecords[recordKey] || { isPublished: false, selectedForPublish: false };
+      state.raceRecords[recordKey] = { ...prev, run1, run2, updatedAt: getCurrentTimestamp() };
+      renderContent();
+      showToast(`${athleteName} 선수의 경기 기록이 저장되고 그룹별 순위가 자동 갱신되었습니다.`, 'success');
+    }
+
+    // --- ADM-08: 최종 기록 집계 결과 목록 ---
+    function renderADM08() {
+      const f = state.adm08Filter;
+      const allRows = getComputedRaceRows().filter(r => r.total !== null);
+      const filtered = allRows.filter(r => {
+        const matchComp = f.competition === 'ALL' || r.competition === f.competition;
+        const matchGrade = f.grade === 'ALL' || String(r.grade) === String(f.grade);
+        const matchDisc = f.discipline === 'ALL' || r.discipline === f.discipline;
+        return matchComp && matchGrade && matchDisc;
+      }).sort((a, b) => {
+        if (a.competition !== b.competition) return a.competition.localeCompare(b.competition);
+        if (a.grade !== b.grade) return a.grade - b.grade;
+        return (a.rank || 999) - (b.rank || 999);
+      });
+
+      const grades = [...new Set(allRows.map(r => r.grade))].sort((a, b) => a - b);
+      const selectedCount = allRows.filter(r => r.selectedForPublish).length;
+      const publishedCount = allRows.filter(r => r.isPublished).length;
+
+      document.getElementById('view-actions').innerHTML = `
+        <button onclick="applyPublishSelection()"
+          class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">
+          📢 선택 결과 대회결과(PUB-07) 공개 적용 (${selectedCount}건)
+        </button>
+      `;
+
+      return `
+        <div class="space-y-4">
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <select onchange="state.adm08Filter.competition=this.value; renderContent();" class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white font-semibold">
+                <option value="ALL" ${f.competition==='ALL'?'selected':''}>전체 대회</option>
+                ${state.competitions.map(c => `<option value="${c.title}" ${f.competition===c.title?'selected':''}>${c.title}</option>`).join('')}
+              </select>
+              <select onchange="state.adm08Filter.grade=this.value; renderContent();" class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white">
+                <option value="ALL" ${f.grade==='ALL'?'selected':''}>전체 학년</option>
+                ${grades.map(g => `<option value="${g}" ${String(f.grade)===String(g)?'selected':''}>${g}학년</option>`).join('')}
+              </select>
+              <select onchange="state.adm08Filter.discipline=this.value; renderContent();" class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white">
+                <option value="ALL" ${f.discipline==='ALL'?'selected':''}>전체 종목</option>
+                <option value="스키" ${f.discipline==='스키'?'selected':''}>스키</option>
+                <option value="스노보드" ${f.discipline==='스노보드'?'selected':''}>스노보드</option>
+              </select>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold">현재 공개 중: ${publishedCount}건</span>
+              <button onclick="bulkSelectResults(true)" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold">현재 목록 전체 선택</button>
+              <button onclick="bulkSelectResults(false)" class="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold">선택 해제</button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
+                    <th class="py-3.5 px-4 text-center">공개 선택</th>
+                    <th class="py-3.5 px-4">공개 상태</th>
+                    <th class="py-3.5 px-4">순위</th>
+                    <th class="py-3.5 px-4">출전대회</th>
+                    <th class="py-3.5 px-4">성명(실명)</th>
+                    <th class="py-3.5 px-4">소속 / 학년 / 종목</th>
+                    <th class="py-3.5 px-4 text-right">1차 / 2차</th>
+                    <th class="py-3.5 px-4 text-right">합계 기록</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-sm">
+                  ${filtered.length === 0 ? `
+                    <tr><td colspan="8" class="py-12 text-center text-slate-400">집계된 기록이 없습니다. ADM-07에서 1차·2차 기록을 모두 입력해 주세요.</td></tr>
+                  ` : filtered.map(r => `
+                    <tr class="hover:bg-slate-50 transition ${r.selectedForPublish ? 'bg-sky-50/30' : ''}">
+                      <td class="py-3.5 px-4 text-center">
+                        <input type="checkbox" ${r.selectedForPublish ? 'checked' : ''} onchange="toggleResultSelection('${r.key}')" class="w-5 h-5 rounded text-sky-600 cursor-pointer" />
+                      </td>
+                      <td class="py-3.5 px-4">
+                        <span class="px-2 py-0.5 rounded text-[11px] font-bold ${r.isPublished ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500'}">
+                          ${r.isPublished ? '공개중' : '비공개'}
+                        </span>
+                      </td>
+                      <td class="py-3.5 px-4">${renderRankBadge(r.rank)}</td>
+                      <td class="py-3.5 px-4 text-xs font-semibold text-slate-800">${r.competition}</td>
+                      <td class="py-3.5 px-4">
+                        <div class="font-bold text-slate-900">${r.name}</div>
+                        <div class="text-[11px] text-slate-400">공개: ${r.maskedName}</div>
+                      </td>
+                      <td class="py-3.5 px-4 text-xs text-slate-600">${r.teamOrSchool} · <strong>${r.grade}학년</strong> · ${r.discipline}</td>
+                      <td class="py-3.5 px-4 text-right font-mono text-xs text-slate-500">${r.run1.toFixed(2)}s / ${r.run2.toFixed(2)}s</td>
+                      <td class="py-3.5 px-4 text-right font-mono font-extrabold text-sky-700">${r.total.toFixed(2)}s</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function toggleResultSelection(recordKey) {
+      if (state.raceRecords[recordKey]) {
+        state.raceRecords[recordKey].selectedForPublish = !state.raceRecords[recordKey].selectedForPublish;
+        renderContent();
+      }
+    }
+
+    function bulkSelectResults(checked) {
+      const f = state.adm08Filter;
+      const filtered = getComputedRaceRows().filter(r => {
+        if (r.total === null) return false;
+        const matchComp = f.competition === 'ALL' || r.competition === f.competition;
+        const matchGrade = f.grade === 'ALL' || String(r.grade) === String(f.grade);
+        const matchDisc = f.discipline === 'ALL' || r.discipline === f.discipline;
+        return matchComp && matchGrade && matchDisc;
+      });
+      filtered.forEach(r => {
+        if (state.raceRecords[r.key]) state.raceRecords[r.key].selectedForPublish = checked;
+      });
+      renderContent();
+      showToast(`현재 필터 목록 ${filtered.length}건을 일괄 ${checked ? '선택' : '해제'}했습니다.`, 'info');
+    }
+
+    function applyPublishSelection() {
+      let count = 0;
+      Object.values(state.raceRecords).forEach(rec => {
+        rec.isPublished = !!rec.selectedForPublish;
+        if (rec.isPublished) count++;
+      });
+      renderContent();
+      showToast(`선택된 ${count}건의 최종 결과가 대회결과(PUB-07) 페이지에 전체 공개되었습니다.`, 'success');
+    }
+
+    // =========================================================================
+    // [6] 메인 렌더 루프 및 초기화
+    // =========================================================================
+    function renderContent() {
+      renderViewHeader();
+      const container = document.getElementById('app-content');
+      const views = {
+        'PUB-01': renderPUB01,
+        'PUB-02': renderPUB02,
+        'PUB-03': renderPUB03,
+        'PUB-04': renderPUB04,
+        'PUB-05': renderPUB05,
+        'PUB-06': renderPUB06,
+        'PUB-07': renderPUB07,
+        'ADM-01': renderADM01,
+        'ADM-02': renderADM02,
+        'ADM-03': renderADM03,
+        'ADM-04': renderADM04,
+        'ADM-05': renderADM05,
+        'ADM-06': renderADM06,
+        'ADM-07': renderADM07,
+        'ADM-08': renderADM08,
+      };
+      const fn = views[state.currentView] || renderPUB01;
+      container.innerHTML = fn();
+    }
+
+    function renderAll() {
+      renderRoleSwitcher();
+      renderNav();
+      renderContent();
+    }
+
+    window.onload = function () {
+      renderAll();
+    };
+  </script>
+</body>
+</html>
